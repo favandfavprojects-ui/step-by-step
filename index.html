@@ -2178,6 +2178,7 @@
   <div id="login-view">
     <div class="login-container">
       <h2>Sign In</h2>
+      <button type="button" class="btn-primary" style="margin:0 0 1rem" onclick="openChurchCalendar()">Church Calendar</button>
       <form id="loginForm">
         <div class="form-group">
           <label for="department">Department</label>
@@ -2227,6 +2228,8 @@
         <button class="nav-btn" onclick="openSection('admin', 'Pastors Directory', this)">Pastors Directory</button>
         <button class="nav-btn" onclick="openSection('admin', 'Employee Register', this)">Employee Register</button>
         <button class="nav-btn" onclick="openSection('admin', 'Church Register', this)">Church Register</button>
+        <button type="button" class="nav-btn" onclick="openAdminReports()">Reports</button>
+        <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
       </nav>
     </header>
@@ -2529,6 +2532,7 @@
 
         <button type="button" class="nav-btn tech-settings-btn" id="tech-settings-nav-btn" onclick="openTechSettings()">Settings</button>
         <button type="button" class="nav-btn" id="tech-reports-nav-btn" onclick="openTechReports()">Reports</button>
+        <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
       </nav>
     </header>
@@ -2539,6 +2543,7 @@
           <aside class="settings-sidebar">
             <h3>Settings</h3>
             <button type="button" class="settings-side-btn active" id="settings-passwords-btn" onclick="showPasswordSettings()">Passwords</button>
+            <button type="button" class="settings-side-btn" id="settings-calendar-btn" style="margin-top:.55rem" onclick="showCalendarSettings()">Calendar</button>
           </aside>
           <div class="settings-content">
             <h2>Department Passwords</h2>
@@ -2562,6 +2567,21 @@
               </div>
               <p class="password-status" id="department-password-status" aria-live="polite"></p>
             </div>
+          </div>
+          <div class="settings-content" id="calendar-settings-content" style="display:none">
+            <h2>Church Calendar Management</h2>
+            <p class="settings-intro">Add events, change their dates, or cancel events. Saving updates the shared church calendar on connected devices.</p>
+            <form id="calendar-event-form" class="form-grid">
+              <input type="hidden" id="calendar-event-id">
+              <div><label for="calendar-event-title">Event title</label><input id="calendar-event-title" type="text" required placeholder="e.g. Sunday Service"></div>
+              <div><label for="calendar-event-date">Event date</label><input id="calendar-event-date" type="date" required></div>
+              <div><label for="calendar-event-time">Time</label><input id="calendar-event-time" type="text" placeholder="e.g. 09:00 AM"></div>
+              <div><label for="calendar-event-location">Location</label><input id="calendar-event-location" type="text" placeholder="Event venue"></div>
+              <div class="full"><label for="calendar-event-details">Event details</label><textarea id="calendar-event-details" rows="4" placeholder="Describe the event"></textarea></div>
+              <div class="full" style="display:flex;gap:.6rem;flex-wrap:wrap"><button type="submit" class="btn-save">Save Event</button><button type="button" class="btn-cancel" onclick="resetCalendarEventForm()">Clear Form</button></div>
+            </form>
+            <p id="calendar-admin-status" class="password-status" aria-live="polite"></p>
+            <h3 style="margin:1.4rem 0 .7rem">Current Events</h3><div id="calendar-admin-events"></div>
           </div>
         </div>
       </section>
@@ -7109,7 +7129,8 @@
         'gec_secretariat_v1',
         'gec_requisitions_v2',
         'gec_employees_v2',
-        'gec_department_ministry_reports_v1'
+        'gec_department_ministry_reports_v1',
+        'gec_church_calendar_events_v1'
       ];
 
       let portalSyncSource = null;
@@ -7283,6 +7304,10 @@
             if (key === 'gec_employees_v2') employees = incomingRecords;
             if (key === 'gec_department_ministry_reports_v1' && typeof window.refreshMinistryReports === 'function') {
               window.refreshMinistryReports();
+            }
+            if (key === 'gec_church_calendar_events_v1') {
+              if (typeof window.renderChurchCalendar === 'function') window.renderChurchCalendar();
+              if (typeof window.renderCalendarAdminEvents === 'function') window.renderCalendarAdminEvents();
             }
             renderSyncedSection(key);
           });
@@ -7989,6 +8014,73 @@
         yes.onclick = () => overlay.classList.remove('show');
       });
     })();
+  </script>
+
+  <section id="church-calendar-view" aria-label="Church calendar" style="display:none;position:fixed;inset:0;z-index:200000;background:#f8fafc;overflow:auto">
+    <header style="position:sticky;top:0;z-index:2;background:#1e4e79;color:#fff">
+      <div class="brand" style="color:#fff">Church Calendar</div>
+      <button type="button" class="nav-btn" onclick="closeChurchCalendar()">Close Calendar</button>
+    </header>
+    <main style="max-width:1100px;margin:auto">
+      <div class="calendar-shell" style="background:#fff;border:1px solid #dbe3ec;border-radius:12px;padding:1rem;box-shadow:0 8px 25px rgba(15,23,42,.06)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem">
+          <button type="button" class="btn-month-nav" onclick="changeChurchCalendarMonth(-1)">← Previous</button>
+          <h2 id="church-calendar-month-title" style="margin:0"></h2>
+          <button type="button" class="btn-month-nav" onclick="changeChurchCalendarMonth(1)">Next →</button>
+        </div>
+        <div class="church-calendar-grid" id="church-calendar-grid"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:1rem"><button type="button" class="btn-save" onclick="showAllChurchCalendarEvents()">All Events</button></div>
+        <div id="church-calendar-event-detail" style="margin-top:1rem"></div>
+      </div>
+    </main>
+  </section>
+  <style>
+    .church-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+    .church-calendar-grid .day-head{text-align:center;font-weight:700;color:#475569;padding:.55rem .2rem;background:#f1f5f9;border-radius:6px}
+    .church-calendar-day{min-height:76px;border:1px solid #e2e8f0;border-radius:7px;background:#fff;padding:.45rem;text-align:left;cursor:pointer;color:#1f2937}
+    .church-calendar-day.has-event{color:#dc2626;border:1px solid #fca5a5;background:#fff7f7;font-weight:700}
+    .church-calendar-day .event-dot{display:block;font-size:.68rem;line-height:1.25;margin-top:.25rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .church-calendar-day.empty{visibility:hidden}
+    .calendar-event-card{padding:.85rem;border:1px solid #e2e8f0;border-radius:8px;margin:.5rem 0;background:#fff}
+    .calendar-event-card h4{margin:0 0 .3rem;color:#1e4e79}
+    @media(max-width:600px){.church-calendar-grid{gap:3px}.church-calendar-day{min-height:56px;padding:.25rem;font-size:.82rem}.church-calendar-day .event-dot{font-size:.58rem}}
+  </style>
+  <script>
+    const CHURCH_CALENDAR_KEY = 'gec_church_calendar_events_v1';
+    let churchCalendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    let churchCalendarReturnView = null;
+    function readChurchCalendarEvents(){try{const v=JSON.parse(localStorage.getItem(CHURCH_CALENDAR_KEY)||'[]');return Array.isArray(v)?v:[]}catch(e){return []}}
+    function saveChurchCalendarEvents(events){localStorage.setItem(CHURCH_CALENDAR_KEY,JSON.stringify(events));renderChurchCalendar();renderCalendarAdminEvents()}
+    function openChurchCalendar(){
+      churchCalendarReturnView=['admin-view','tech-view'].find(id=>{const el=document.getElementById(id);return el&&getComputedStyle(el).display!=='none'})||'login-view';
+      document.getElementById('church-calendar-view').style.display='block';
+      churchCalendarCursor=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+      renderChurchCalendar();
+    }
+    function closeChurchCalendar(){document.getElementById('church-calendar-view').style.display='none';}
+    function changeChurchCalendarMonth(delta){churchCalendarCursor=new Date(churchCalendarCursor.getFullYear(),churchCalendarCursor.getMonth()+delta,1);renderChurchCalendar();}
+    function renderChurchCalendar(){
+      const y=churchCalendarCursor.getFullYear(),m=churchCalendarCursor.getMonth();
+      document.getElementById('church-calendar-month-title').textContent=churchCalendarCursor.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+      const grid=document.getElementById('church-calendar-grid');grid.innerHTML='';
+      ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>{const h=document.createElement('div');h.className='day-head';h.textContent=d;grid.appendChild(h)});
+      const first=new Date(y,m,1).getDay(),count=new Date(y,m+1,0).getDate(),events=readChurchCalendarEvents();
+      for(let i=0;i<first;i++){const e=document.createElement('div');e.className='church-calendar-day empty';grid.appendChild(e)}
+      for(let day=1;day<=count;day++){const date=`${y}-${String(m+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;const todays=events.filter(e=>e.date===date);const b=document.createElement('button');b.type='button';b.className='church-calendar-day'+(todays.length?' has-event':'');b.innerHTML=`<strong>${day}</strong>`+(todays.length?`<span class="event-dot">${todays.length} event${todays.length>1?'s':''}</span>`:'');b.addEventListener('click',()=>showChurchCalendarDay(date));grid.appendChild(b)}
+      document.getElementById('church-calendar-event-detail').innerHTML='';
+    }
+    function showChurchCalendarDay(date){const events=readChurchCalendarEvents().filter(e=>e.date===date);const panel=document.getElementById('church-calendar-event-detail');panel.innerHTML=`<h3>Events for ${new Date(date+'T00:00:00').toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h3>`+(events.length?events.map(calendarEventMarkup).join(''):'<p>No events scheduled for this day.</p>')}
+    function calendarEventMarkup(e){return `<article class="calendar-event-card"><h4>${escapeCalendarText(e.title)}</h4><p><strong>Date:</strong> ${escapeCalendarText(e.date)}${e.time?' · '+escapeCalendarText(e.time):''}</p>${e.location?`<p><strong>Location:</strong> ${escapeCalendarText(e.location)}</p>`:''}${e.details?`<p style="white-space:pre-wrap;margin-top:.35rem">${escapeCalendarText(e.details)}</p>`:''}</article>`}
+    function escapeCalendarText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+    function showAllChurchCalendarEvents(){const year=churchCalendarCursor.getFullYear();const events=readChurchCalendarEvents().filter(e=>String(e.date||'').startsWith(String(year))).sort((a,b)=>a.date.localeCompare(b.date));const panel=document.getElementById('church-calendar-event-detail');panel.innerHTML=`<h3>All Events — ${year}</h3>`+(events.length?events.map(calendarEventMarkup).join(''):'<p>No events have been scheduled for this year.</p>')}
+    function showCalendarSettings(){document.getElementById('settings-passwords-btn').classList.remove('active');document.getElementById('settings-calendar-btn').classList.add('active');document.querySelector('#tech-settings-page .settings-content').style.display='none';document.getElementById('calendar-settings-content').style.display='block';renderCalendarAdminEvents()}
+    function showPasswordSettings(){document.getElementById('settings-passwords-btn').classList.add('active');document.getElementById('settings-calendar-btn').classList.remove('active');document.querySelector('#tech-settings-page .settings-content').style.display='block';document.getElementById('calendar-settings-content').style.display='none';renderDepartmentPasswordCards()}
+    function resetCalendarEventForm(){document.getElementById('calendar-event-form').reset();document.getElementById('calendar-event-id').value=''}
+    document.getElementById('calendar-event-form').addEventListener('submit',function(ev){ev.preventDefault();const events=readChurchCalendarEvents();const id=document.getElementById('calendar-event-id').value||('evt_'+Date.now());const item={id,title:document.getElementById('calendar-event-title').value.trim(),date:document.getElementById('calendar-event-date').value,time:document.getElementById('calendar-event-time').value.trim(),location:document.getElementById('calendar-event-location').value.trim(),details:document.getElementById('calendar-event-details').value.trim()};if(!item.title||!item.date)return;const index=events.findIndex(e=>e.id===id);if(index>=0)events[index]=item;else events.push(item);saveChurchCalendarEvents(events);document.getElementById('calendar-admin-status').textContent='Event saved. Shared calendar updated.';resetCalendarEventForm()});
+    function renderCalendarAdminEvents(){const box=document.getElementById('calendar-admin-events');if(!box)return;const events=readChurchCalendarEvents().sort((a,b)=>a.date.localeCompare(b.date));box.innerHTML=events.length?events.map(e=>`<div class="calendar-event-card"><strong>${escapeCalendarText(e.title)}</strong><p>${escapeCalendarText(e.date)} ${escapeCalendarText(e.time||'')}</p><div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem"><button type="button" class="btn-edit-row" onclick="editChurchCalendarEvent('${escapeCalendarText(e.id)}')">Edit / Change Date</button><button type="button" class="btn-delete-row" onclick="cancelChurchCalendarEvent('${escapeCalendarText(e.id)}')">Cancel Event</button></div></div>`).join(''):'<p>No events added yet.</p>'}
+    function editChurchCalendarEvent(id){const e=readChurchCalendarEvents().find(x=>x.id===id);if(!e)return;document.getElementById('calendar-event-id').value=e.id;document.getElementById('calendar-event-title').value=e.title||'';document.getElementById('calendar-event-date').value=e.date||'';document.getElementById('calendar-event-time').value=e.time||'';document.getElementById('calendar-event-location').value=e.location||'';document.getElementById('calendar-event-details').value=e.details||'';window.scrollTo({top:0,behavior:'smooth'})}
+    function cancelChurchCalendarEvent(id){if(!confirm('Cancel and remove this event from the church calendar?'))return;saveChurchCalendarEvents(readChurchCalendarEvents().filter(e=>e.id!==id));document.getElementById('calendar-admin-status').textContent='Event canceled and removed from the shared calendar.'}
+    function openAdminReports(){const admin=document.getElementById('admin-view'),tech=document.getElementById('tech-view');if(admin)admin.style.display='none';if(tech)tech.style.display='block';openTechReports();const brand=tech?.querySelector('header .brand');if(brand)brand.textContent='Admin — Department Reports';const nav=tech?.querySelector('header nav');if(nav&&!document.getElementById('admin-reports-return-btn')){const b=document.createElement('button');b.id='admin-reports-return-btn';b.type='button';b.className='nav-btn';b.textContent='Back to Admin';b.onclick=()=>{tech.style.display='none';admin.style.display='block';const tbrand=tech.querySelector('header .brand');if(tbrand)tbrand.textContent='Tech Portal';};nav.insertBefore(b,nav.firstChild)}}
   </script>
 </body>
 
