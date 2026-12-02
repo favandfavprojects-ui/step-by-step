@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Office Portal - Real-Time Sync</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: #0f172a;
+        }
+
+        /* Login View */
+        .login-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            background-color: #ffffff;
+            width: 100%;
+            max-width: 400px;
+            padding: 36px 32px;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+        }
+
+        .login-card h2 {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            text-align: center;
+        }
+
+        .login-card p {
+            color: #64748b;
+            font-size: 14px;
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+
+        .form-group select {
+            width: 100%;
+            padding: 11px 12px;
+            font-size: 14px;
+            color: #0f172a;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+
+        .form-group select:focus {
+            border-color: #2563eb;
+        }
+
+        .btn-login {
+            width: 100%;
+            padding: 12px;
+            background-color: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn-login:hover {
+            background-color: #1d4ed8;
+        }
+
+        /* Portal View & Header */
+        .portal-view {
+            display: none;
+            flex-direction: column;
+            min-height: 100vh;
+            background-color: #ffffff;
+        }
+
+        header {
+            background-color: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .sync-badge {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background-color: #dcfce7;
+            color: #166534;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .sync-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: #16a34a;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-message {
+            position: relative;
+            padding: 8px 16px;
+            background-color: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn-message:hover {
+            background-color: #1d4ed8;
+        }
+
+        /* Notification Dot */
+        .notif-dot {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            width: 14px;
+            height: 14px;
+            background-color: #ef4444;
+            border: 2px solid #ffffff;
+            border-radius: 50%;
+            display: none;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        .btn-logout {
+            padding: 8px 14px;
+            background-color: #f8fafc;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn-logout:hover {
+            background-color: #e2e8f0;
+        }
+
+        /* Workspace */
+        .portal-content {
+            padding: 24px;
+            flex: 1;
+            max-width: 1100px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .workspace-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 24px;
+            background-color: #ffffff;
+        }
+
+        .workspace-card h3 {
+            font-size: 16px;
+            margin-bottom: 8px;
+        }
+
+        .workspace-card p {
+            color: #64748b;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        /* Message Drawer / Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.35);
+            display: none;
+            justify-content: flex-end;
+            z-index: 50;
+        }
+
+        .message-panel {
+            width: 100%;
+            max-width: 440px;
+            background: #ffffff;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            box-shadow: -8px 0 25px rgba(0, 0, 0, 0.1);
+        }
+
+        .panel-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-header h3 {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .btn-close {
+            background: none;
+            border: none;
+            font-size: 22px;
+            color: #64748b;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .message-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background-color: #f8fafc;
+        }
+
+        .msg-item {
+            padding: 12px 14px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            max-width: 88%;
+        }
+
+        .msg-item.sent {
+            align-self: flex-end;
+            background-color: #eff6ff;
+            border-color: #bfdbfe;
+        }
+
+        .msg-item.received {
+            align-self: flex-start;
+        }
+
+        .msg-meta {
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .msg-text {
+            font-size: 14px;
+            color: #0f172a;
+            word-wrap: break-word;
+            line-height: 1.4;
+        }
+
+        .composer {
+            padding: 16px 20px;
+            border-top: 1px solid #e2e8f0;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .composer-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .composer select {
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 13px;
+            background-color: #ffffff;
+            color: #0f172a;
+            outline: none;
+            width: 100%;
+        }
+
+        .composer input {
+            flex: 1;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .composer input:focus, .composer select:focus {
+            border-color: #2563eb;
+        }
+
+        .btn-send {
+            padding: 10px 16px;
+            background-color: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .btn-send:hover {
+            background-color: #1d4ed8;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 13px;
+            margin-top: 40px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Login Screen -->
+    <div id="loginView" class="login-container">
+        <div class="login-card">
+            <h2>Office Portal</h2>
+            <p>Select your office location / role to sign in</p>
+            
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="department">Office / Department</label>
+                    <select id="department" required>
+                        <option value="" disabled selected>Select your office...</option>
+                        <option value="Department - Office 1">Department - Office 1</option>
+                        <option value="Department - Office 2">Department - Office 2</option>
+                        <option value="Admin">Admin Office</option>
+                        <option value="Tech">Tech Office</option>
+                    </select>
+                </div>
+                
+                <button type="submit" class="btn-login">Enter Portal</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Portal Screen -->
+    <div id="portalView" class="portal-view">
+        <header>
+            <div class="header-left">
+                <div class="header-title" id="portalTitle">Portal</div>
+                <span class="sync-badge" id="syncStatus"><span class="sync-dot"></span> Live Sync</span>
+            </div>
+            <div class="header-actions">
+                <button type="button" class="btn-message" id="btnMessage">
+                    Message
+                    <span class="notif-dot" id="notifDot"></span>
+                </button>
+                <button type="button" class="btn-logout" id="btnLogout">Switch Office</button>
+            </div>
+        </header>
+
+        <main class="portal-content">
+            <div class="workspace-card">
+                <h3 id="workspaceHeading">Office Workspace</h3>
+                <p id="workspaceDesc">Connected to Firebase Realtime Database for live inter-office messaging. Incoming messages trigger an audio click and display a red notification dot on the Message button.</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Messaging Drawer -->
+    <div class="modal-overlay" id="messageModal">
+        <div class="message-panel">
+            <div class="panel-header">
+                <h3 id="panelTitle">Inter-Office Messages</h3>
+                <button type="button" class="btn-close" id="btnCloseModal">&times;</button>
+            </div>
+
+            <div class="message-list" id="messageList">
+                <div class="empty-state">No messages yet.</div>
+            </div>
+
+            <form class="composer" id="messageForm">
+                <div class="composer-row">
+                    <select id="recipientSelect" required>
+                        <!-- Populated dynamically based on logged-in office -->
+                    </select>
+                </div>
+                <div class="composer-row">
+                    <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off" required>
+                    <button type="submit" class="btn-send">Send</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const FIREBASE_DB_URL = "https://step-by-step-5c400-default-rtdb.firebaseio.com";
+
+        const OFFICES = [
+            "Department - Office 1",
+            "Department - Office 2",
+            "Admin",
+            "Tech"
+        ];
+
+        let currentUser = null;
+        let isModalOpen = false;
+        let messages = [];
+        let knownMessageIds = new Set();
+        let initialLoadComplete = false;
+        let evtSource = null;
+
+        // DOM Elements
+        const loginView = document.getElementById('loginView');
+        const portalView = document.getElementById('portalView');
+        const portalTitle = document.getElementById('portalTitle');
+        const workspaceHeading = document.getElementById('workspaceHeading');
+        const notifDot = document.getElementById('notifDot');
+        const messageModal = document.getElementById('messageModal');
+        const messageList = document.getElementById('messageList');
+        const recipientSelect = document.getElementById('recipientSelect');
+        const messageInput = document.getElementById('messageInput');
+
+        // Web Audio API Crisp Click Sound Generator
+        let audioCtx = null;
+        function playClickSound() {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(1100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(280, audioCtx.currentTime + 0.045);
+
+                gain.gain.setValueAtTime(0.6, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.05);
+            } catch (err) {
+                console.warn("Audio playback blocked until user interaction:", err);
+            }
+        }
+
+        // Login Handler
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const selected = document.getElementById('department').value;
+            if (!selected) return;
+
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+
+            currentUser = selected;
+            portalTitle.textContent = currentUser;
+            workspaceHeading.textContent = `${currentUser} Workspace`;
+
+            recipientSelect.innerHTML = `<option value="ALL">Broadcast to All Offices</option>`;
+            OFFICES.forEach(office => {
+                if (office !== currentUser) {
+                    const opt = document.createElement('option');
+                    opt.value = office;
+                    opt.textContent = `To: ${office}`;
+                    if (office === 'Admin' && currentUser !== 'Admin') {
+                        opt.selected = true;
+                    }
+                    recipientSelect.appendChild(opt);
+                }
+            });
+
+            loginView.style.display = 'none';
+            portalView.style.display = 'flex';
+
+            initialLoadComplete = false;
+            knownMessageIds.clear();
+            messages = [];
+            notifDot.style.display = 'none';
+
+            startRealtimeSync();
+        });
+
+        // Switch Office / Logout
+        document.getElementById('btnLogout').addEventListener('click', () => {
+            if (evtSource) {
+                evtSource.close();
+                evtSource = null;
+            }
+            currentUser = null;
+            isModalOpen = false;
+            messageModal.style.display = 'none';
+            portalView.style.display = 'none';
+            loginView.style.display = 'flex';
+            document.getElementById('department').selectedIndex = 0;
+        });
+
+        // Open Message Drawer & Clear Notification Dot
+        document.getElementById('btnMessage').addEventListener('click', () => {
+            isModalOpen = true;
+            notifDot.style.display = 'none';
+            messageModal.style.display = 'flex';
+            renderMessages();
+            messageInput.focus();
+        });
+
+        // Close Message Drawer
+        document.getElementById('btnCloseModal').addEventListener('click', () => {
+            isModalOpen = false;
+            messageModal.style.display = 'none';
+        });
+
+        messageModal.addEventListener('click', (e) => {
+            if (e.target === messageModal) {
+                isModalOpen = false;
+                messageModal.style.display = 'none';
+            }
+        });
+
+        // Send Message to Firebase
+        document.getElementById('messageForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            const to = recipientSelect.value;
+            if (!text || !currentUser) return;
+
+            const newMsg = {
+                id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+                from: currentUser,
+                to: to,
+                text: text,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                createdAt: Date.now()
+            };
+
+            messageInput.value = '';
+
+            knownMessageIds.add(newMsg.id);
+            messages.push(newMsg);
+            renderMessages();
+
+            try {
+                await fetch(`${FIREBASE_DB_URL}/messages/${newMsg.id}.json`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(newMsg)
+                });
+            } catch (err) {
+                console.error("Cloud sync error:", err);
+            }
+        });
+
+        // Handle Incoming Messages & Trigger Notification
+        function handleIncomingData(incomingList) {
+            if (!currentUser || !Array.isArray(incomingList)) return;
+
+            let hasNewForMe = false;
+
+            incomingList.forEach(msg => {
+                if (!msg || !msg.id || knownMessageIds.has(msg.id)) return;
+
+                knownMessageIds.add(msg.id);
+                messages.push(msg);
+
+                const isAddressedToMe = (msg.to === currentUser || msg.to === 'ALL') && msg.from !== currentUser;
+
+                if (initialLoadComplete && isAddressedToMe) {
+                    hasNewForMe = true;
+                }
+            });
+
+            messages.sort((a, b) => a.createdAt - b.createdAt);
+
+            if (hasNewForMe) {
+                playClickSound();
+                if (!isModalOpen) {
+                    notifDot.style.display = 'block';
+                }
+            }
+
+            if (isModalOpen) {
+                renderMessages();
+            }
+        }
+
+        // Render Conversation Relevant to Current Office
+        function renderMessages() {
+            const relevant = messages.filter(m => 
+                m.from === currentUser || m.to === currentUser || m.to === 'ALL'
+            );
+
+            if (relevant.length === 0) {
+                messageList.innerHTML = `<div class="empty-state">No messages yet.</div>`;
+                return;
+            }
+
+            messageList.innerHTML = relevant.map(m => {
+                const isSent = m.from === currentUser;
+                const label = isSent ? `To: ${m.to}` : `From: ${m.from}`;
+                return `
+                    <div class="msg-item ${isSent ? 'sent' : 'received'}">
+                        <div class="msg-meta">
+                            <span>${escapeHtml(label)}</span>
+                            <span>${escapeHtml(m.timestamp)}</span>
+                        </div>
+                        <div class="msg-text">${escapeHtml(m.text)}</div>
+                    </div>
+                `;
+            }).join('');
+
+            messageList.scrollTop = messageList.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // Start Firebase Realtime SSE Stream
+        function startRealtimeSync() {
+            if (evtSource) {
+                evtSource.close();
+            }
+
+            const streamUrl = `${FIREBASE_DB_URL}/messages.json`;
+            evtSource = new EventSource(streamUrl);
+
+            evtSource.addEventListener('put', (e) => {
+                const parsed = JSON.parse(e.data);
+                if (parsed && parsed.data) {
+                    const list = parsed.path === '/'
+                        ? Object.values(parsed.data)
+                        : [parsed.data];
+                    handleIncomingData(list);
+                }
+                initialLoadComplete = true;
+            });
+
+            evtSource.addEventListener('patch', (e) => {
+                const parsed = JSON.parse(e.data);
+                if (parsed && parsed.data) {
+                    handleIncomingData(Object.values(parsed.data));
+                }
+            });
+        }
+    </script>
+
+</body>
+</html>
