@@ -2085,6 +2085,33 @@
         font-size: 0.84rem;
       }
     }
+  
+    /* Tech settings / department password management */
+    .tech-settings-btn { background:#1e4e79; color:#fff; border-color:#1e4e79; }
+    .tech-settings-btn:hover { background:#163a5c; }
+    #tech-settings-page { display:none; width:100%; min-height:calc(100vh - 96px); }
+    #tech-settings-page.active { display:block; }
+    .settings-layout { display:grid; grid-template-columns:220px minmax(0,1fr); gap:1rem; min-height:560px; }
+    .settings-sidebar { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:1rem; }
+    .settings-sidebar h3 { font-size:1rem; margin:0 0 1rem; color:#1e4e79; }
+    .settings-side-btn { width:100%; text-align:left; padding:.75rem .85rem; border:0; border-radius:6px; background:#eaf1f8; color:#1e4e79; font-weight:700; cursor:pointer; }
+    .settings-side-btn.active { background:#1e4e79; color:#fff; }
+    .settings-content { border:1px solid #e2e8f0; border-radius:8px; padding:1.4rem; background:#fff; }
+    .settings-content h2 { text-align:left; margin:0 0 .4rem; font-size:1.35rem; }
+    .settings-intro { color:#64748b; margin-bottom:1.1rem; font-size:.9rem; }
+    .department-password-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:.8rem; }
+    .department-password-card { text-align:left; padding:1rem; background:#fff; border:1px solid #dbe3ec; border-radius:8px; cursor:pointer; transition:.15s; }
+    .department-password-card:hover { border-color:#1e4e79; box-shadow:0 3px 12px rgba(30,78,121,.1); }
+    .department-password-card strong { display:block; color:#1e293b; margin-bottom:.4rem; }
+    .department-password-card span { font-size:.8rem; color:#64748b; }
+    .password-editor { display:none; margin-top:1.2rem; padding:1rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; max-width:520px; }
+    .password-editor.show { display:block; }
+    .password-editor h3 { margin-bottom:.8rem; }
+    .password-editor-actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:.8rem; }
+    .password-status { font-size:.85rem; color:#475569; margin-top:.55rem; }
+    .login-password-group { display:none; }
+    @media(max-width:640px) { .settings-layout {grid-template-columns:1fr;} .settings-sidebar {min-height:0;} }
+
   </style>
 
   <style id="pwa-install-styles">
@@ -2121,6 +2148,11 @@
             <option value="requisitions">Requisitions</option>
             <option value="self_registration">Self Registration</option>
           </select>
+        </div>
+        <div class="form-group login-password-group" id="login-password-group">
+          <label for="department-password">Department Password</label>
+          <input type="password" id="department-password" name="department-password"
+            autocomplete="current-password" placeholder="Enter department password">
         </div>
 
         <button type="submit" class="btn-primary">Log In</button>
@@ -2454,11 +2486,43 @@
           </div>
         </div>
 
+        <button type="button" class="nav-btn tech-settings-btn" id="tech-settings-nav-btn" onclick="openTechSettings()">Settings</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
       </nav>
     </header>
 
     <main>
+      <section id="tech-settings-page" aria-label="Tech settings">
+        <div class="settings-layout">
+          <aside class="settings-sidebar">
+            <h3>Settings</h3>
+            <button type="button" class="settings-side-btn active" id="settings-passwords-btn" onclick="showPasswordSettings()">Passwords</button>
+          </aside>
+          <div class="settings-content">
+            <h2>Department Passwords</h2>
+            <p class="settings-intro">Choose a department to add, change or remove its login password. Departments without a password can sign in without one.</p>
+            <div class="department-password-grid" id="department-password-grid"></div>
+            <div class="password-editor" id="department-password-editor">
+              <h3 id="password-editor-title">Department</h3>
+              <p class="settings-intro" id="password-editor-description"></p>
+              <div class="form-group">
+                <label for="new-department-password">New password</label>
+                <input type="password" id="new-department-password" autocomplete="new-password" placeholder="Enter a password">
+              </div>
+              <div class="form-group">
+                <label for="confirm-department-password">Confirm password</label>
+                <input type="password" id="confirm-department-password" autocomplete="new-password" placeholder="Confirm password">
+              </div>
+              <div class="password-editor-actions">
+                <button type="button" class="btn-save" onclick="saveDepartmentPassword()">Save Password</button>
+                <button type="button" class="btn-delete-row" id="remove-department-password-btn" onclick="removeDepartmentPassword()">Remove Password</button>
+                <button type="button" class="btn-cancel" onclick="closeDepartmentPasswordEditor()">Cancel</button>
+              </div>
+              <p class="password-status" id="department-password-status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+      </section>
       <!-- Tech Employee Register Full-Screen Excel Sheet (Default active in Tech) -->
       <div class="excel-wrapper active-sheet" id="tech-employee-sheet">
         <div class="excel-toolbar">
@@ -6413,9 +6477,61 @@
       renderAdminRegisterTable();
     }
 
-    document.getElementById('loginForm').addEventListener('submit', function (e) {
+    const DEPARTMENT_PASSWORDS_KEY = 'gec_department_password_hashes_v1';
+    const DEPARTMENT_LABELS = {
+      admin: 'Admin',
+      tech: 'Tech',
+      requisitions: 'Requisitions',
+      self_registration: 'Self Registration'
+    };
+    let selectedPasswordDepartment = null;
+
+    function readDepartmentPasswordHashes() {
+      try { return JSON.parse(localStorage.getItem(DEPARTMENT_PASSWORDS_KEY) || '{}') || {}; }
+      catch (_) { return {}; }
+    }
+
+    async function hashDepartmentPassword(password) {
+      if (!window.crypto || !crypto.subtle) {
+        throw new Error('Password encryption is unavailable in this browser context. Open the portal over HTTPS to manage passwords.');
+      }
+      const bytes = new TextEncoder().encode(password);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function updateLoginPasswordVisibility() {
+      const dept = document.getElementById('department').value;
+      const hashes = readDepartmentPasswordHashes();
+      const hasPassword = Boolean(hashes[dept]);
+      const group = document.getElementById('login-password-group');
+      const input = document.getElementById('department-password');
+      group.style.display = hasPassword ? 'block' : 'none';
+      input.required = hasPassword;
+      if (!hasPassword) input.value = '';
+    }
+
+    document.getElementById('department').addEventListener('change', updateLoginPasswordVisibility);
+
+    document.getElementById('loginForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       const dept = document.getElementById('department').value;
+      const storedHash = readDepartmentPasswordHashes()[dept];
+      const enteredPassword = document.getElementById('department-password').value;
+
+      if (storedHash) {
+        try {
+          const enteredHash = await hashDepartmentPassword(enteredPassword);
+          if (enteredHash !== storedHash) {
+            alert('Incorrect department password.');
+            document.getElementById('department-password').focus();
+            return;
+          }
+        } catch (err) {
+          alert(err.message || 'Unable to verify the department password.');
+          return;
+        }
+      }
 
       if (loginView) loginView.style.display = 'none';
       if (adminView) adminView.style.display = 'none';
@@ -6430,6 +6546,7 @@
         onPayrollMonthChange();
       } else if (dept === 'tech') {
         if (techView) techView.style.display = 'block';
+        closeTechSettings();
         const defaultEmpOpt = document.getElementById('tech-reg-opt-employee');
         selectRegisterOption('Employee', defaultEmpOpt);
       } else if (dept === 'requisitions') {
@@ -6444,7 +6561,106 @@
         resetSelfRegistrationForm();
         window.scrollTo({top: 0, behavior: 'smooth'});
       }
+      document.getElementById('department-password').value = '';
     });
+
+    function openTechSettings() {
+      const tech = document.getElementById('tech-view');
+      tech.querySelectorAll('.excel-wrapper').forEach(el => el.classList.remove('active-sheet'));
+      const fallback = document.getElementById('tech-default-box');
+      if (fallback) fallback.style.display = 'none';
+      document.getElementById('tech-settings-page').classList.add('active');
+      tech.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById('tech-settings-nav-btn').classList.add('active');
+      document.getElementById('tech-register-menu').classList.remove('show');
+      renderDepartmentPasswordCards();
+      closeDepartmentPasswordEditor();
+    }
+
+    function closeTechSettings() {
+      const page = document.getElementById('tech-settings-page');
+      if (page) page.classList.remove('active');
+      const settingsBtn = document.getElementById('tech-settings-nav-btn');
+      if (settingsBtn) settingsBtn.classList.remove('active');
+    }
+
+    function showPasswordSettings() {
+      document.getElementById('settings-passwords-btn').classList.add('active');
+      renderDepartmentPasswordCards();
+    }
+
+    function renderDepartmentPasswordCards() {
+      const grid = document.getElementById('department-password-grid');
+      if (!grid) return;
+      const hashes = readDepartmentPasswordHashes();
+      grid.innerHTML = Object.entries(DEPARTMENT_LABELS).map(([key, label]) => `
+        <button type="button" class="department-password-card" onclick="openDepartmentPasswordEditor('${key}')">
+          <strong>${label}</strong>
+          <span>${hashes[key] ? 'Password is set · Manage password' : 'No password · Login is open'}</span>
+        </button>
+      `).join('');
+    }
+
+    function openDepartmentPasswordEditor(dept) {
+      selectedPasswordDepartment = dept;
+      const label = DEPARTMENT_LABELS[dept];
+      const hasPassword = Boolean(readDepartmentPasswordHashes()[dept]);
+      document.getElementById('password-editor-title').textContent = label + ' Department';
+      document.getElementById('password-editor-description').textContent = hasPassword
+        ? 'A password is currently set. Enter a new password to replace it, or remove it to allow password-free login.'
+        : 'No password is currently set. Add one below, or leave this department password-free.';
+      document.getElementById('remove-department-password-btn').style.display = hasPassword ? 'inline-flex' : 'none';
+      document.getElementById('new-department-password').value = '';
+      document.getElementById('confirm-department-password').value = '';
+      document.getElementById('department-password-status').textContent = '';
+      document.getElementById('department-password-editor').classList.add('show');
+    }
+
+    async function saveDepartmentPassword() {
+      if (!selectedPasswordDepartment) return;
+      const password = document.getElementById('new-department-password').value;
+      const confirm = document.getElementById('confirm-department-password').value;
+      const status = document.getElementById('department-password-status');
+      if (password.length < 4) {
+        status.textContent = 'Use a password with at least 4 characters.';
+        return;
+      }
+      if (password !== confirm) {
+        status.textContent = 'The passwords do not match.';
+        return;
+      }
+      try {
+        const hashes = readDepartmentPasswordHashes();
+        hashes[selectedPasswordDepartment] = await hashDepartmentPassword(password);
+        localStorage.setItem(DEPARTMENT_PASSWORDS_KEY, JSON.stringify(hashes));
+        status.textContent = 'Password saved for ' + DEPARTMENT_LABELS[selectedPasswordDepartment] + '.';
+        document.getElementById('remove-department-password-btn').style.display = 'inline-flex';
+        document.getElementById('password-editor-description').textContent =
+          'A password is currently set. Enter a new password to replace it, or remove it to allow password-free login.';
+        renderDepartmentPasswordCards();
+      } catch (err) {
+        status.textContent = err.message || 'Could not save password.';
+      }
+    }
+
+    function removeDepartmentPassword() {
+      if (!selectedPasswordDepartment) return;
+      const hashes = readDepartmentPasswordHashes();
+      delete hashes[selectedPasswordDepartment];
+      localStorage.setItem(DEPARTMENT_PASSWORDS_KEY, JSON.stringify(hashes));
+      document.getElementById('department-password-status').textContent =
+        'Password removed. This department can now log in without a password.';
+      document.getElementById('remove-department-password-btn').style.display = 'none';
+      document.getElementById('password-editor-description').textContent =
+        'No password is currently set. Add one below, or leave this department password-free.';
+      renderDepartmentPasswordCards();
+    }
+
+    function closeDepartmentPasswordEditor() {
+      const editor = document.getElementById('department-password-editor');
+      if (editor) editor.classList.remove('show');
+      selectedPasswordDepartment = null;
+    }
 
     function openSection(portal, sectionName, btnElement) {
       const portalContainer = document.getElementById(`${portal}-view`);
@@ -6525,6 +6741,7 @@
     }
 
     function selectRegisterOption(optionName, itemElement) {
+      closeTechSettings();
       const techContainer = document.getElementById('tech-view');
       if (techContainer) {
         techContainer.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
@@ -6694,6 +6911,8 @@
       if (selfRegistrationView) selfRegistrationView.style.display = 'none';
       if (loginView) loginView.style.display = 'flex';
       document.getElementById('loginForm').reset();
+      document.getElementById('login-password-group').style.display = 'none';
+      closeTechSettings();
     }
 
     // Initialize tables on page load
