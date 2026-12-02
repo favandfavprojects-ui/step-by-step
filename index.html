@@ -2230,6 +2230,7 @@
         <button class="nav-btn" onclick="openSection('admin', 'Church Register', this)">Church Register</button>
         <button type="button" class="nav-btn" onclick="openAdminReports()">Reports</button>
         <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
+        <button type="button" class="nav-btn" onclick="openEventsCentre('admin')">Events Centre</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
       </nav>
     </header>
@@ -2533,6 +2534,7 @@
         <button type="button" class="nav-btn tech-settings-btn" id="tech-settings-nav-btn" onclick="openTechSettings()">Settings</button>
         <button type="button" class="nav-btn" id="tech-reports-nav-btn" onclick="openTechReports()">Reports</button>
         <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
+        <button type="button" class="nav-btn" onclick="openEventsCentre('tech')">Events Centre</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
       </nav>
     </header>
@@ -2544,6 +2546,7 @@
             <h3>Settings</h3>
             <button type="button" class="settings-side-btn active" id="settings-passwords-btn" onclick="showPasswordSettings()">Passwords</button>
             <button type="button" class="settings-side-btn" id="settings-calendar-btn" style="margin-top:.55rem" onclick="showCalendarSettings()">Calendar</button>
+            <button type="button" class="settings-side-btn" style="margin-top:.55rem" onclick="openEventsCentre('tech')">Events Centre</button>
           </aside>
           <div class="settings-content">
             <h2>Department Passwords</h2>
@@ -6644,7 +6647,8 @@
       { id: 'church_employees', name: 'Church Employees', enabled: true },
       { id: 'maintenance', name: 'Maintenance Department', enabled: true },
       { id: 'building_committee', name: 'Building Committee', enabled: true },
-      { id: 'sunday_school', name: 'Sunday School', enabled: true }
+      { id: 'sunday_school', name: 'Sunday School', enabled: true },
+      { id: 'events_centre', name: 'Events Centre', portalTitle: 'Events Centre', enabled: true }
     ];
     const DEPARTMENT_LABELS = {
       admin: 'Admin',
@@ -7131,7 +7135,10 @@
         'gec_requisitions_v2',
         'gec_employees_v2',
         'gec_department_ministry_reports_v1',
-        'gec_church_calendar_events_v1'
+        'gec_church_calendar_events_v1',
+        'gec_events_centre_bookings_v1',
+        'gec_events_centre_reports_v1',
+        'gec_events_centre_documents_v1'
       ];
 
       let portalSyncSource = null;
@@ -7416,6 +7423,37 @@
   </script>
 
 
+  <section id="events-centre-view" style="display:none;position:fixed;inset:0;z-index:250000;background:#f5f7fb;overflow:auto;color:#172033">
+    <header style="background:#173b5e;color:white"><div class="brand" style="color:white">Grace Ministries Mission — Events Centre</div><nav><button class="nav-btn" onclick="closeEventsCentre()">Back to Portal</button></nav></header>
+    <main style="max-width:1200px;margin:auto">
+      <div style="background:#fff;border:1px solid #dbe3ec;border-radius:12px;padding:1rem;margin:1rem 0">
+        <h2 style="text-align:left;margin-bottom:.3rem">Venue Bookings & Hire Management</h2><p>Manage hall reservations, hire income, documents and weekly operations reports.</p>
+        <div id="ec-summary" style="display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0"></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem"><button class="btn-save" onclick="ecShowTab('bookings')">Bookings & Calendar</button><button class="btn-save" onclick="ecShowTab('rates')">Hire Rates</button><button class="btn-save" onclick="ecShowTab('reports')">Weekly Reports</button></div>
+        <section id="ec-bookings-tab">
+          <h3>Record a Hall Booking</h3>
+          <form id="ec-booking-form" class="form-grid">
+            <input type="hidden" id="ec-booking-id">
+            <div><label>Client / Organisation</label><input id="ec-client" required></div><div><label>Contact number</label><input id="ec-contact" type="tel"></div>
+            <div><label>Hall</label><select id="ec-hall"><option value="Small Hall — Don Gordon Road (300 capacity)">Small Hall — Don Gordon Road (300 capacity)</option><option value="Main Sanctuary — Lubwe Road (600 capacity; Christian events only)">Main Sanctuary — Lubwe Road (600 capacity; Christian events only)</option></select></div>
+            <div><label>Event type</label><select id="ec-type"><option>Meeting</option><option>Funeral Service</option><option>Wedding Service</option><option>Reception</option><option>Christian Conference</option><option>Church Service</option><option>Memorial</option><option>Birthday / K-Party</option><option>Photo / Video Shoot</option><option>Other</option></select></div>
+            <div><label>Event date</label><input id="ec-date" type="date" required></div><div><label>End date (if multi-day)</label><input id="ec-end-date" type="date"></div>
+            <div><label>Start / duration</label><input id="ec-time" placeholder="e.g. 08:00–17:00"></div><div><label>Number of guests</label><input id="ec-guests" type="number" min="0"></div>
+            <div><label>Hall hire amount (K)</label><input id="ec-amount" type="number" min="0" step="0.01" required></div><div><label>Chairs hired (quantity)</label><input id="ec-chairs" type="number" min="0" value="0"></div>
+            <div><label>Tables hired (quantity)</label><input id="ec-tables" type="number" min="0" value="0"></div><div><label>Furniture charge (K)</label><input id="ec-furniture" type="number" min="0" step="0.01" value="0"></div>
+            <div><label>Amount paid (K)</label><input id="ec-paid" type="number" min="0" step="0.01" value="0"></div><div><label>Booking status</label><select id="ec-status"><option>Enquiry</option><option>Reserved</option><option>Confirmed</option><option>Paid</option><option>Cancelled</option></select></div>
+            <div class="full"><label>Event requirements / notes</label><textarea id="ec-notes" rows="3"></textarea></div>
+            <div class="full" style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn-save" type="submit">Save Booking</button><button class="btn-cancel" type="button" onclick="ecResetBooking()">Clear</button></div>
+          </form>
+          <p id="ec-status-msg" class="password-status" aria-live="polite"></p>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:1rem 0"><button class="btn-month-nav" onclick="ecMoveMonth(-1)">← Previous</button><h3 id="ec-month-title" style="margin:0"></h3><button class="btn-month-nav" onclick="ecMoveMonth(1)">Next →</button></div>
+          <div id="ec-calendar" class="church-calendar-grid"></div><h3 style="margin:1rem 0 .5rem">Bookings</h3><div id="ec-booking-list"></div>
+        </section>
+        <section id="ec-rates-tab" style="display:none"><h3>Published Hire Rates</h3><div id="ec-rates-content"></div></section>
+        <section id="ec-reports-tab" style="display:none"><h3>Weekly Events Supervisor Report</h3><form id="ec-report-form"><div class="form-group"><label>Week ending</label><input type="date" id="ec-report-date" required></div><div class="form-group"><label>Weekly report</label><textarea id="ec-report-text" rows="7" required placeholder="Bookings, events hosted, customer feedback, income, expenses, maintenance and issues..."></textarea></div><button class="btn-save" type="submit">Submit Weekly Report</button></form><div id="ec-report-list"></div></section>
+      </div>
+    </main>
+  </section>
   <div id="department-report-modal" class="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
     <div class="report-modal-card">
       <div class="report-modal-header"><h2 id="report-modal-title">Department Report</h2><button type="button" class="report-close" onclick="closeDepartmentReportModal()" aria-label="Close">×</button></div>
@@ -8101,6 +8139,27 @@
     })();
     function openAdminReports(){const admin=document.getElementById('admin-view'),tech=document.getElementById('tech-view');if(admin)admin.style.display='none';if(tech)tech.style.display='block';openTechReports();const brand=tech?.querySelector('header .brand');if(brand)brand.textContent='Admin — Department Reports';const nav=tech?.querySelector('header nav');if(nav&&!document.getElementById('admin-reports-return-btn')){const b=document.createElement('button');b.id='admin-reports-return-btn';b.type='button';b.className='nav-btn';b.textContent='Back to Admin';b.onclick=()=>{tech.style.display='none';admin.style.display='block';const tbrand=tech.querySelector('header .brand');if(tbrand)tbrand.textContent='Tech Portal';};nav.insertBefore(b,nav.firstChild)}}
   </script>
+
+<script id="events-centre-module">
+(()=>{'use strict';
+const BK='gec_events_centre_bookings_v1', RK='gec_events_centre_reports_v1', DK='gec_events_centre_documents_v1';let returnView='admin-view',cursor=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+const read=k=>{try{const x=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(x)?x:[]}catch(e){return[]}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),money=n=>'K'+(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rates=`<h4>Small Hall — Grace Events Centre, Don Gordon Road (capacity 300)</h4><table class="excel-table"><tr><th>Use</th><th>Rate</th></tr><tr><td>Tables (each)</td><td>K50</td></tr><tr><td>Funeral service</td><td>K1,000</td></tr><tr><td>Meetings (8–12 hours)</td><td>K1,500</td></tr><tr><td>Use (8:00–17:00)</td><td>K2,500</td></tr><tr><td>All night</td><td>K2,500</td></tr><tr><td>Wedding service</td><td>K1,500</td></tr><tr><td>Reception</td><td>K4,000</td></tr><tr><td>K/parties</td><td>K4,000</td></tr></table><h4 style="margin-top:1rem">Main Sanctuary — Lubwe Road (capacity 600; strictly Christian events)</h4><table class="excel-table"><tr><th>Use / eligibility</th><th>Without media</th><th>With media</th></tr><tr><td>Grace Ministries members — wedding services (members)</td><td>Free</td><td>Free</td></tr><tr><td>Grace Ministries members from Lusaka centres</td><td>K1,500</td><td>K2,500</td></tr><tr><td>Grace Ministries members from other centres in Zambia</td><td>K1,000</td><td>K1,500</td></tr><tr><td>Non-Grace Ministries wedding services</td><td>K3,000</td><td>K4,000</td></tr><tr><td>GMMI funeral services / memorials (all centres)</td><td>Free</td><td>Free</td></tr><tr><td>Non-GMMI funerals / memorials</td><td>K3,000</td><td>K4,000</td></tr><tr><td>Government and other institutions</td><td colspan="2">K5,000</td></tr><tr><td>Photo / video shoot (outside church only)</td><td colspan="2">K500 per hour</td></tr></table><p style="margin-top:.6rem">Chairs and tables are available for hire. Table hire is K50 each at the small hall. Other furniture rates should be agreed and entered on the booking.</p>`;
+window.openEventsCentre=function(from){returnView=from==='tech'?'tech-view':'admin-view';document.getElementById('events-centre-view').style.display='block';ecRender();ecShowTab('bookings')};window.closeEventsCentre=function(){document.getElementById('events-centre-view').style.display='none'};
+window.ecShowTab=function(tab){['bookings','rates','reports'].forEach(t=>document.getElementById('ec-'+t+'-tab').style.display=t===tab?'block':'none');if(tab==='rates')document.getElementById('ec-rates-content').innerHTML=rates;if(tab==='reports')ecRenderReports()};
+function ecRender(){let b=read(BK);document.getElementById('ec-summary').innerHTML=[['Bookings',b.filter(x=>x.status!=='Cancelled').length],['Confirmed / paid',b.filter(x=>['Confirmed','Paid'].includes(x.status)).length],['Recorded revenue',money(b.filter(x=>x.status!=='Cancelled').reduce((n,x)=>n+Number(x.amount||0)+Number(x.furniture||0),0))],['Outstanding',money(b.reduce((n,x)=>n+Math.max(0,Number(x.amount||0)+Number(x.furniture||0)-Number(x.paid||0)),0))]].map(x=>`<div style="background:#eef4fa;padding:.8rem 1rem;border-radius:8px"><small>${x[0]}</small><h3 style="margin:0">${x[1]}</h3></div>`).join('');document.getElementById('ec-rates-content').innerHTML=rates;ecRenderCalendar();ecRenderBookings()}
+function ecRenderCalendar(){let y=cursor.getFullYear(),m=cursor.getMonth(),grid=document.getElementById('ec-calendar'),events=read(BK).filter(x=>x.status!=='Cancelled');document.getElementById('ec-month-title').textContent=cursor.toLocaleDateString(undefined,{month:'long',year:'numeric'});grid.innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="day-head">${d}</div>`).join('');for(let i=0;i<new Date(y,m,1).getDay();i++)grid.insertAdjacentHTML('beforeend','<div></div>');for(let d=1;d<=new Date(y,m+1,0).getDate();d++){let date=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,items=events.filter(e=>e.date<=date&&(e.endDate||e.date)>=date);grid.insertAdjacentHTML('beforeend',`<button class="church-calendar-day ${items.length?'has-event':''}" onclick="ecShowDate('${date}')"><strong>${d}</strong>${items.length?`<span class="event-dot">${items.length} hire${items.length>1?'s':''}</span>`:''}</button>`)} }
+window.ecMoveMonth=d=>{cursor=new Date(cursor.getFullYear(),cursor.getMonth()+d,1);ecRenderCalendar()};window.ecShowDate=date=>{let items=read(BK).filter(e=>e.status!=='Cancelled'&&e.date<=date&&(e.endDate||e.date)>=date);alert(items.length?items.map(e=>`${e.client}\n${e.hall}\n${e.type}\n${e.status}\n${money(Number(e.amount)+Number(e.furniture))}`).join('\n\n'):'No hall bookings for '+date)};
+function ecRenderBookings(){let box=document.getElementById('ec-booking-list'),items=read(BK).sort((a,b)=>a.date.localeCompare(b.date));box.innerHTML=items.length?items.map(e=>`<article class="calendar-event-card"><h4>${esc(e.client)} — ${esc(e.type)}</h4><p><b>${esc(e.date)}${e.endDate&&e.endDate!==e.date?' to '+esc(e.endDate):''}</b> · ${esc(e.hall)} · ${esc(e.status)}</p><p>Total: ${money(Number(e.amount)+Number(e.furniture))} · Paid: ${money(e.paid)} · Balance: ${money(Number(e.amount)+Number(e.furniture)-Number(e.paid))}</p><p>${esc(e.notes||'')}</p><div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem"><button class="btn-edit-row" onclick="ecEdit('${esc(e.id)}')">Edit</button><button class="btn-edit-row" onclick="ecDocument('${esc(e.id)}','Quotation')">Quotation</button><button class="btn-edit-row" onclick="ecDocument('${esc(e.id)}','Invoice')">Invoice</button><button class="btn-edit-row" onclick="ecDocument('${esc(e.id)}','Receipt')">Receipt</button><button class="btn-delete-row" onclick="ecCancel('${esc(e.id)}')">Cancel</button></div></article>`).join(''):'<p>No bookings recorded yet.</p>'}
+window.ecResetBooking=()=>{document.getElementById('ec-booking-form').reset();document.getElementById('ec-booking-id').value='';document.getElementById('ec-chairs').value=0;document.getElementById('ec-tables').value=0;document.getElementById('ec-furniture').value=0;document.getElementById('ec-paid').value=0};window.ecEdit=id=>{let e=read(BK).find(x=>x.id===id);if(!e)return;let fields={id:'ec-booking-id',client:'ec-client',contact:'ec-contact',hall:'ec-hall',type:'ec-type',date:'ec-date',endDate:'ec-end-date',time:'ec-time',guests:'ec-guests',amount:'ec-amount',chairs:'ec-chairs',tables:'ec-tables',furniture:'ec-furniture',paid:'ec-paid',status:'ec-status',notes:'ec-notes'};Object.entries(fields).forEach(([k,v])=>document.getElementById(v).value=e[k]??'')};window.ecCancel=id=>{if(!confirm('Cancel this booking?'))return;save(BK,read(BK).map(e=>e.id===id?{...e,status:'Cancelled'}:e));ecRender()};
+document.getElementById('ec-booking-form').addEventListener('submit',ev=>{ev.preventDefault();let v=id=>document.getElementById(id).value.trim(),id=v('ec-booking-id')||'ec_'+Date.now(),e={id,client:v('ec-client'),contact:v('ec-contact'),hall:v('ec-hall'),type:v('ec-type'),date:v('ec-date'),endDate:v('ec-end-date'),time:v('ec-time'),guests:v('ec-guests'),amount:v('ec-amount'),chairs:v('ec-chairs'),tables:v('ec-tables'),furniture:v('ec-furniture'),paid:v('ec-paid'),status:v('ec-status'),notes:v('ec-notes'),updatedAt:new Date().toISOString()};let a=read(BK),i=a.findIndex(x=>x.id===id);if(i>=0)a[i]=e;else a.push(e);save(BK,a);document.getElementById('ec-status-msg').textContent='Booking saved and shared with connected portal devices.';ecResetBooking();ecRender()});
+window.ecDocument=(id,type)=>{let e=read(BK).find(x=>x.id===id);if(!e)return;let total=Number(e.amount)+Number(e.furniture),doc={id:'doc_'+Date.now(),type,bookingId:id,number:'GEC-'+type.toUpperCase()+'-'+Date.now(),createdAt:new Date().toISOString()};let docs=read(DK);docs.push(doc);save(DK,docs);let w=window.open('','_blank');if(!w){alert('Allow pop-ups to print the '+type.toLowerCase()+'.');return}w.document.write(`<html><head><title>${type}</title><style>body{font:15px Arial;padding:40px;color:#172033}h1{color:#173b5e}table{width:100%;border-collapse:collapse;margin-top:20px}td{border:1px solid #bbb;padding:10px}.total{font-size:20px;font-weight:bold;text-align:right;margin-top:20px}</style></head><body><h1>GRACE MINISTRIES MISSION</h1><h2>GRACE EVENTS CENTRE — ${type.toUpperCase()}</h2><p>${doc.number} · ${new Date().toLocaleDateString()}</p><p><b>Client:</b> ${esc(e.client)}<br><b>Contact:</b> ${esc(e.contact)}<br><b>Venue:</b> ${esc(e.hall)}<br><b>Event:</b> ${esc(e.type)}<br><b>Date:</b> ${esc(e.date)} ${esc(e.time)}</p><table><tr><td>Hall hire</td><td>${money(e.amount)}</td></tr><tr><td>Furniture / chairs / tables</td><td>${money(e.furniture)}</td></tr><tr><td><b>Total</b></td><td><b>${money(total)}</b></td></tr><tr><td>Amount paid</td><td>${money(e.paid)}</td></tr><tr><td>Balance</td><td>${money(total-Number(e.paid))}</td></tr></table><p style="margin-top:30px">Thank you for choosing Grace Events Centre.</p></body></html>`);w.document.close();w.onload=()=>w.print()};
+function summarize(t){let clean=t.replace(/\s+/g,' ').trim();if(clean.length<=700)return clean;let sentences=clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[clean];let out=sentences.slice(0,5).join(' ').trim();return out.length>700?out.slice(0,697)+'...':out}
+document.getElementById('ec-report-form').addEventListener('submit',ev=>{ev.preventDefault();let text=document.getElementById('ec-report-text').value.trim(),reports=read(RK);reports.push({id:'ecr_'+Date.now(),date:document.getElementById('ec-report-date').value,reportType:'Weekly',originalLength:text.length,summary:summarize(text),createdAt:new Date().toISOString()});save(RK,reports);document.getElementById('ec-report-text').value='';ecRenderReports();alert('Weekly report submitted. A concise summary has been saved.')});function ecRenderReports(){let box=document.getElementById('ec-report-list'),r=read(RK).sort((a,b)=>b.date.localeCompare(a.date));box.innerHTML=r.map(x=>`<article class="calendar-event-card"><b>Week ending ${esc(x.date)}</b><p>${esc(x.summary)}</p></article>`).join('')||'<p>No weekly reports submitted.</p>'}
+ecRender();
+})();
+</script>
+
 </body>
 
 </html>
