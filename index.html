@@ -5,6 +5,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Department Portal</title>
+  <!-- Installable app (PWA) -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#1e4e79">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Department Portal">
+  <link rel="icon" type="image/png" href="https://i.imgur.com/iVLY2Gs.png">
+  <link rel="apple-touch-icon" href="https://i.imgur.com/iVLY2Gs.png">
+
   <!-- html2pdf.js for direct client-side PDF download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <!-- xlsx-js-style for styled Excel (.xlsx) export matching the on-screen sheet -->
@@ -2076,6 +2086,23 @@
       }
     }
   </style>
+
+  <style id="pwa-install-styles">
+    #pwa-install-overlay{position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:18px}
+    #pwa-install-overlay.show{display:flex}
+    #pwa-install-card{width:min(100%,390px);background:#fff;border-radius:16px;padding:24px;box-shadow:0 22px 60px rgba(0,0,0,.28);text-align:center;font-family:system-ui,sans-serif}
+    #pwa-install-card img{width:76px;height:76px;object-fit:contain;border-radius:16px;margin:0 auto 14px}
+    #pwa-install-card h2{font-size:1.2rem;margin:0 0 8px;color:#111827}
+    #pwa-install-card p{font-size:.92rem;line-height:1.5;color:#4b5563;margin:0 0 18px}
+    #pwa-install-actions{display:flex;gap:10px}
+    #pwa-install-actions button{flex:1;border:0;border-radius:8px;padding:12px 14px;font-weight:700;cursor:pointer}
+    #pwa-install-yes{background:#1e4e79;color:white}
+    #pwa-install-later{background:#eef2f7;color:#374151}
+    #pwa-install-help{display:none;text-align:left;background:#f8fafc;border-radius:8px;padding:12px;margin-top:14px;font-size:.84rem;line-height:1.5;color:#374151}
+    #pwa-install-help.show{display:block}
+    #pwa-install-help ol{padding-left:20px;margin:6px 0 0}
+  </style>
+
 </head>
 
 <body>
@@ -4989,7 +5016,8 @@
               <body style="margin:0;background:#111827;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:16px;font-family:sans-serif;color:#fff;">
                 <div style="margin-bottom:12px;font-size:14px;">${escapeHtml(fileName || 'Quotation Photo')}</div>
                 <img src="${dataUrl}" alt="${escapeHtml(fileName || 'Quotation Photo')}" style="max-width:100%;max-height:85vh;object-fit:contain;border-radius:6px;box-shadow:0 10px 25px rgba(0,0,0,0.4);">
-              </body>
+              
+</body>
             </html>
           `);
           win.document.close();
@@ -6704,6 +6732,7 @@
       let syncStarted = false;
       const originalSetItem = Storage.prototype.setItem;
       const lastCloudValues = Object.create(null);
+      const lastLocalRecords = Object.create(null);
       const syncBadge = document.createElement('div');
       syncBadge.id = 'portal-cloud-sync-status';
       syncBadge.textContent = '● Connecting to cloud…';
@@ -6759,11 +6788,59 @@
         }
       }
 
+      // Keep every register newest-first. A changed or newly added record receives
+      // a fresh updatedAt timestamp; unchanged records keep their previous timestamp.
+      function prepareNewestFirst(key, rawValue) {
+        let records;
+        try { records = JSON.parse(rawValue); } catch (_) { return rawValue; }
+        if (!Array.isArray(records)) return rawValue;
+
+        const previous = Array.isArray(lastLocalRecords[key]) ? lastLocalRecords[key] : [];
+        const unmatchedPrevious = previous.slice();
+        const now = Date.now();
+        const prepared = records.map((record, index) => {
+          const copy = record && typeof record === 'object' ? {...record} : record;
+          const matchIndex = unmatchedPrevious.findIndex(oldRecord =>
+            JSON.stringify(oldRecord) === JSON.stringify(record)
+          );
+          if (matchIndex >= 0) {
+            const oldRecord = unmatchedPrevious.splice(matchIndex, 1)[0];
+            if (copy && typeof copy === 'object' && oldRecord.updatedAt != null) {
+              copy.updatedAt = oldRecord.updatedAt;
+            }
+          } else if (copy && typeof copy === 'object') {
+            copy.updatedAt = now + index;
+          }
+          return copy;
+        });
+
+        prepared.sort((a, b) => {
+          const aTime = Number(a && a.updatedAt) || 0;
+          const bTime = Number(b && b.updatedAt) || 0;
+          return bTime - aTime;
+        });
+        lastLocalRecords[key] = prepared.map(item => item && typeof item === 'object' ? {...item} : item);
+        return JSON.stringify(prepared);
+      }
+
       // Keep the existing app's local persistence intact, while mirroring writes to Firebase.
+      SYNC_KEYS.forEach(key => { lastLocalRecords[key] = parseStored(key) || []; });
       Storage.prototype.setItem = function(key, value) {
-        originalSetItem.call(this, key, value);
+        let storedValue = String(value);
         if (this === localStorage && SYNC_KEYS.includes(String(key)) && !applyingRemote) {
-          writeCloud(String(key), String(value));
+          storedValue = prepareNewestFirst(String(key), storedValue);
+        }
+        originalSetItem.call(this, key, storedValue);
+        if (this === localStorage && SYNC_KEYS.includes(String(key)) && !applyingRemote) {
+          // Keep the live arrays in the same order as storage so the very next
+          // render (and every Excel export) also shows the newest record first.
+          const ordered = JSON.parse(storedValue);
+          if (String(key) === 'gec_pastors_v1') pastors = ordered;
+          if (String(key) === 'gec_church_members_v1') churchMembers = ordered;
+          if (String(key) === 'gec_secretariat_v1') secretariatRecords = ordered;
+          if (String(key) === 'gec_requisitions_v2') requisitions = ordered;
+          if (String(key) === 'gec_employees_v2') employees = ordered;
+          writeCloud(String(key), storedValue);
         }
       };
 
@@ -6793,16 +6870,25 @@
         try {
           SYNC_KEYS.forEach(key => {
             if (!Object.prototype.hasOwnProperty.call(data, key)) return;
-            const incoming = JSON.stringify(data[key]);
+            let incomingRecords = Array.isArray(data[key]) ? data[key].map((record, index) => {
+              if (!record || typeof record !== 'object') return record;
+              // Give legacy records a stable order based on their existing list position.
+              return record.updatedAt == null
+                ? {...record, updatedAt: Date.now() - (data[key].length - index) * 1000}
+                : record;
+            }) : [];
+            incomingRecords.sort((a, b) => (Number(b && b.updatedAt) || 0) - (Number(a && a.updatedAt) || 0));
+            const incoming = JSON.stringify(incomingRecords);
             if (incoming === lastCloudValues[key]) return;
             lastCloudValues[key] = incoming;
+            lastLocalRecords[key] = incomingRecords.map(item => item && typeof item === 'object' ? {...item} : item);
             originalSetItem.call(localStorage, key, incoming);
             // Update the live in-memory state used by the original application.
-            if (key === 'gec_pastors_v1') pastors = Array.isArray(data[key]) ? data[key] : [];
-            if (key === 'gec_church_members_v1') churchMembers = Array.isArray(data[key]) ? data[key] : [];
-            if (key === 'gec_secretariat_v1') secretariatRecords = Array.isArray(data[key]) ? data[key] : [];
-            if (key === 'gec_requisitions_v2') requisitions = Array.isArray(data[key]) ? data[key] : [];
-            if (key === 'gec_employees_v2') employees = Array.isArray(data[key]) ? data[key] : [];
+            if (key === 'gec_pastors_v1') pastors = incomingRecords;
+            if (key === 'gec_church_members_v1') churchMembers = incomingRecords;
+            if (key === 'gec_secretariat_v1') secretariatRecords = incomingRecords;
+            if (key === 'gec_requisitions_v2') requisitions = incomingRecords;
+            if (key === 'gec_employees_v2') employees = incomingRecords;
             renderSyncedSection(key);
           });
         } finally {
@@ -6904,6 +6990,49 @@
 
   </script>
 
+
+  <div id="pwa-install-overlay" role="dialog" aria-modal="true" aria-labelledby="pwa-install-title">
+    <div id="pwa-install-card">
+      <img src="https://i.imgur.com/iVLY2Gs.png" alt="App icon" onerror="this.style.display='none'">
+      <h2 id="pwa-install-title">Install Department Portal?</h2>
+      <p>Install this app on your device for quick access. Once installed, open it directly from its icon without going through the browser.</p>
+      <div id="pwa-install-actions"><button id="pwa-install-later" type="button">Not now</button><button id="pwa-install-yes" type="button">Install</button></div>
+      <div id="pwa-install-help"></div>
+    </div>
+  </div>
+  <script id="pwa-install-script">
+    (() => {
+      const overlay = document.getElementById('pwa-install-overlay');
+      const yes = document.getElementById('pwa-install-yes');
+      const later = document.getElementById('pwa-install-later');
+      const help = document.getElementById('pwa-install-help');
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('App offline support could not be enabled:', err)));
+      }
+      if (isStandalone || localStorage.getItem('gec_pwa_installed') === 'yes' || localStorage.getItem('gec_pwa_prompt_dismissed') === 'yes') return;
+      let installPrompt = null;
+      window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; });
+      window.addEventListener('appinstalled', () => { localStorage.setItem('gec_pwa_installed', 'yes'); overlay.classList.remove('show'); });
+      setTimeout(() => { if (!localStorage.getItem('gec_pwa_prompt_dismissed')) overlay.classList.add('show'); }, 1200);
+      later.addEventListener('click', () => { localStorage.setItem('gec_pwa_prompt_dismissed', 'yes'); overlay.classList.remove('show'); });
+      yes.addEventListener('click', async () => {
+        if (installPrompt) {
+          installPrompt.prompt();
+          const choice = await installPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') localStorage.setItem('gec_pwa_installed', 'yes');
+          installPrompt = null; overlay.classList.remove('show'); return;
+        }
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        help.innerHTML = isIOS
+          ? '<strong>To install on iPhone or iPad:</strong><ol><li>Tap the Share button in Safari.</li><li>Choose “Add to Home Screen”.</li><li>Tap “Add”.</li></ol>'
+          : '<strong>To install on this device:</strong><ol><li>Open the browser menu (⋮ or ⋯).</li><li>Choose “Install app” or “Add to Home Screen”.</li><li>Confirm Install/Add.</li></ol>';
+        help.classList.add('show'); yes.textContent = 'Got it';
+        yes.onclick = () => overlay.classList.remove('show');
+      });
+    })();
+  </script>
 </body>
 
 </html>
