@@ -2207,6 +2207,7 @@
     <header>
       <div class="brand">Admin Portal</div>
       <nav>
+        <button type="button" class="nav-btn" onclick="openDashboard('admin')">Dashboard</button>
         <button class="nav-btn active" onclick="openSection('admin', 'Payroll', this)">Payroll</button>
 
         <!-- Portal Dropdown (Placed between Payroll and Requisition) -->
@@ -2229,7 +2230,6 @@
         <button class="nav-btn" onclick="openSection('admin', 'Employee Register', this)">Employee Register</button>
         <button class="nav-btn" onclick="openSection('admin', 'Church Register', this)">Church Register</button>
         <button type="button" class="nav-btn" onclick="openAdminReports()">Reports</button>
-        <button type="button" class="nav-btn" onclick="openDashboard('admin')">Dashboard</button>
         <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
         <button type="button" class="nav-btn" onclick="openEventsCentre('admin')">Events Centre</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
@@ -2517,6 +2517,7 @@
         </div>
 
         <!-- Register Dropdown -->
+        <button type="button" class="nav-btn" onclick="openDashboard('tech')">Dashboard</button>
         <div class="dropdown">
           <button type="button" class="nav-btn active" id="tech-register-btn"
             onclick="toggleDropdown('tech-register-menu', event)">
@@ -2534,7 +2535,6 @@
 
         <button type="button" class="nav-btn tech-settings-btn" id="tech-settings-nav-btn" onclick="openTechSettings()">Settings</button>
         <button type="button" class="nav-btn" id="tech-reports-nav-btn" onclick="openTechReports()">Reports</button>
-        <button type="button" class="nav-btn" onclick="openDashboard('tech')">Dashboard</button>
         <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
         <button type="button" class="nav-btn" onclick="openEventsCentre('tech')">Events Centre</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
@@ -6719,11 +6719,13 @@
         const monthEl = document.getElementById('payroll-month');
         if (monthEl) monthEl.value = SYSTEM_CURRENT_YM;
         onPayrollMonthChange();
+        if (typeof window.openDashboard === 'function') window.openDashboard('admin');
       } else if (dept === 'tech') {
         if (techView) techView.style.display = 'block';
         closeTechSettings();
         const defaultEmpOpt = document.getElementById('tech-reg-opt-employee');
         selectRegisterOption('Employee', defaultEmpOpt);
+        if (typeof window.openDashboard === 'function') window.openDashboard('tech');
       } else if (dept === 'requisitions') {
         if (requisitionsView) requisitionsView.style.display = 'block';
         const banner = document.getElementById('mobile-req-success');
@@ -8204,7 +8206,7 @@ ecRender();
 <script id="admin-tech-dashboard-module">
 (()=>{'use strict';
 const TK='gec_admin_tech_todos_v1',AK='gec_admin_tech_appointments_v1',MK='gec_admin_tech_must_do_v1';const $=id=>document.getElementById(id),read=k=>{try{let x=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(x)?x:[]}catch(e){return[]}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let portal='admin';
-window.openDashboard=who=>{portal=who||'admin';$('at-dashboard').dataset.role=portal==='tech'?'tech':'admin';$('at-dashboard').style.display='block';$('at-welcome').textContent=(portal==='tech'?'Tech':'Admin')+' Dashboard';atRender();atClock()};window.closeDashboard=()=>$('at-dashboard').style.display='none';window.atOpen=tab=>{['todos','appointments','calculator','watch','mustdo','membership'].forEach(x=>$( 'at-'+x).style.display=x===tab?'block':'none');if(tab==='todos')atRenderTodos();if(tab==='appointments')atRenderAppointments();if(tab==='calculator')atCalcInit();if(tab==='mustdo')atRenderMustDo();if(tab==='membership')atRenderMembership()};
+let idleTimer=null;const IDLE_MS=5*60*1000;function resetIdleTimer(){if(idleTimer)clearTimeout(idleTimer);if(!$('at-dashboard')||$('at-dashboard').style.display==='block')return;idleTimer=setTimeout(()=>{if($('admin-view')?.style.display==='block')window.openDashboard('admin');else if($('tech-view')?.style.display==='block')window.openDashboard('tech')},IDLE_MS)}window.openDashboard=who=>{portal=who||portal||'admin';$('at-dashboard').dataset.role=portal==='tech'?'tech':'admin';$('at-dashboard').style.display='block';$('at-welcome').textContent=(portal==='tech'?'Tech':'Admin')+' Dashboard';if(idleTimer)clearTimeout(idleTimer);atRender();atClock()};window.closeDashboard=()=>{$('at-dashboard').style.display='none';resetIdleTimer()};window.atOpen=tab=>{['todos','appointments','calculator','watch','mustdo','membership'].forEach(x=>$( 'at-'+x).style.display=x===tab?'block':'none');if(tab==='todos')atRenderTodos();if(tab==='appointments')atRenderAppointments();if(tab==='calculator')atCalcInit();if(tab==='mustdo')atRenderMustDo();if(tab==='membership')atRenderMembership()};
 function atRender(){atRenderTodos();atRenderAppointments();atRenderMustDo();atRenderMembership();atClock()}
 function atRenderTodos(){let a=read(TK),open=a.filter(x=>!x.done);$('at-todo-count').textContent=open.length?'· '+open.length+' pending':'';$('at-todo-list').innerHTML=a.length?a.map(x=>`<div class="at-item"><input type="checkbox" ${x.done?'checked':''} onchange="atTodoDone('${esc(x.id)}',this.checked)"><div class="grow" style="${x.done?'text-decoration:line-through;color:#94a3b8':''}">${esc(x.text)}<small>${x.due?'Due '+esc(x.due):'No due date'} ${x.done?'· Completed':'· Pending'}</small></div><button class="at-action at-danger" onclick="atTodoDelete('${esc(x.id)}')">Cancel</button></div>`).join(''):'<p>No tasks yet. Add a task above.</p>'}
 window.atTodoDone=(id,v)=>{save(TK,read(TK).map(x=>x.id===id?{...x,done:v}:x));atRenderTodos()};window.atTodoDelete=id=>{if(confirm('Remove this task?')){save(TK,read(TK).filter(x=>x.id!==id));atRenderTodos()}};
@@ -8218,6 +8220,7 @@ $('at-appt-form').addEventListener('submit',e=>{e.preventDefault();let a=read(AK
 function atClock(){let d=new Date(),t=d.toLocaleTimeString(),date=d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});$('at-calendar-date').textContent=date;$('at-calendar-today').textContent=d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});$('at-live-clock').textContent=t;$('at-watch-large').textContent=t;$('at-watch-date').textContent=date}
 const keys=['7','8','9','÷','sin','4','5','6','×','cos','1','2','3','−','tan','0','.','(',')','+','π','√','x²','xʸ','log','ln','AC','⌫','=','%','±'];let expr='';function atCalcInit(){if($('at-calc-keys').dataset.ready)return;$('at-calc-keys').dataset.ready='1';$('at-calc-keys').innerHTML=keys.map(k=>`<button type="button" class="at-action at-muted" style="padding:13px 4px" onclick="atCalcKey('${k}')">${k}</button>`).join('')}
 function show(v){$('at-calc-display').value=v}window.atCalcKey=k=>{if(k==='AC'){expr='';show('0');return}if(k==='⌫'){expr=expr.slice(0,-1);show(expr||'0');return}if(k==='='){try{let z=expr.replace(/π/g,'Math.PI').replace(/÷/g,'/').replace(/×/g,'*').replace(/−/g,'-').replace(/(\d+(?:\.\d+)?)%/g,'($1/100)').replace(/sin\(/g,'Math.sin(Math.PI/180*').replace(/cos\(/g,'Math.cos(Math.PI/180*').replace(/tan\(/g,'Math.tan(Math.PI/180*').replace(/log\(/g,'Math.log10(').replace(/ln\(/g,'Math.log(').replace(/√\(/g,'Math.sqrt(').replace(/(\d+(?:\.\d+)?)²/g,'($1**2)');if(!z) return;let v=Function('"use strict";return ('+z+')')();if(!Number.isFinite(v))throw Error();expr=String(Number(v.toPrecision(12)));show(expr)}catch(e){show('Error');expr=''}return}if(k==='±'){if(expr)expr=expr.startsWith('-')?expr.slice(1):'-'+expr;else expr='-';show(expr);return}if(k==='sin'||k==='cos'||k==='tan'||k==='log'||k==='ln'||k==='√'){expr+=k+'(';show(expr);return}if(k==='x²'){expr+='²';show(expr);return}if(k==='xʸ'){expr+='**';show(expr);return}if(k==='π'){expr+='π';show(expr);return}expr+=({'÷':'/','×':'*','−':'-'}[k]||k);show(expr)};
+document.addEventListener('pointerdown',e=>{if($('at-dashboard').style.display==='block'){if(!e.target.closest('#at-dashboard'))window.closeDashboard();}else resetIdleTimer()},true);document.addEventListener('keydown',e=>{if($('at-dashboard').style.display==='block'&&!e.target.closest('#at-dashboard')){window.closeDashboard();return}resetIdleTimer()},true);['admin-view','tech-view'].forEach(id=>{const el=$(id);if(el){new MutationObserver(()=>{if(el.style.display==='block'&&$('at-dashboard').style.display!=='block')resetIdleTimer()}).observe(el,{attributes:true,attributeFilter:['style']})}});resetIdleTimer();
 setInterval(()=>{if($('at-dashboard').style.display==='block'){atClock();if($('at-appointments').style.display==='block')atRenderAppointments();if($('at-mustdo').style.display==='block')atRenderMustDo();if($('at-membership').style.display==='block')atRenderMembership()}},15000);
 })();
 </script>
