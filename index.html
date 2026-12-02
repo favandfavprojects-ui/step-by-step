@@ -2771,6 +2771,20 @@
             <div class="form-group"><label for="usher-visitors-count">Number of Visitors</label><input id="usher-visitors-count" type="number" min="0" step="1" value="0" required></div>
             <div class="form-group"><label for="usher-total">Total Attendance (auto-calculated)</label><input id="usher-total" type="number" value="0" readonly></div>
           </div>
+          <section id="ushering-class-attendance" class="visitor-section" style="display:none">
+            <div class="reports-heading"><div><h3>Sunday School Class Attendance</h3><p class="settings-intro">Class totals are brought in from Sunday School reports for the selected date. You may correct a count if needed.</p></div></div>
+            <div class="ministry-form-grid">
+              <div class="form-group"><label for="usher-class-1">Sunday School C1</label><input id="usher-class-1" type="number" min="0" value="0"></div>
+              <div class="form-group"><label for="usher-class-2">Sunday School C2</label><input id="usher-class-2" type="number" min="0" value="0"></div>
+              <div class="form-group"><label for="usher-class-3">Sunday School C3</label><input id="usher-class-3" type="number" min="0" value="0"></div>
+              <div class="form-group"><label for="usher-class-4">Sunday School C4</label><input id="usher-class-4" type="number" min="0" value="0"></div>
+            </div>
+          </section>
+          <section id="sunday-school-class-fields" class="visitor-section" style="display:none">
+            <h3>Sunday School Class Reports</h3>
+            <p class="settings-intro">Complete a report for each class meeting. Class attendance will be shared with Ushering for the same date.</p>
+            <div id="sunday-school-classes"></div>
+          </section>
           <div class="visitor-section">
             <div class="reports-heading"><div><h3>Visitor Details</h3><p class="settings-intro">Add a row for each visitor whose details were collected.</p></div>
               <button type="button" class="btn-save" onclick="addUsherVisitorRow()">+ Add Visitor</button></div>
@@ -6596,7 +6610,20 @@
     // Single source of truth for ministry departments. Add new entries here and the
     // login dropdown, Department Passwords cards and Reports cards update automatically.
     const DEPARTMENT_MINISTRIES = [
-      { id: 'ushering', name: 'Ushering', portalTitle: 'Ushering Portal', enabled: true }
+      { id: 'ushering', name: 'Ushering', portalTitle: 'Ushering Portal', enabled: true },
+      { id: 'worship_team', name: 'Worship Team', enabled: true },
+      { id: 'compassionate', name: 'Compassionate Department', enabled: true },
+      { id: 'protocol', name: 'Protocol Department', enabled: true },
+      { id: 'pastoral', name: 'Pastoral Department', enabled: true },
+      { id: 'media', name: 'Media Department', enabled: true },
+      { id: 'youth', name: 'Youth Department', enabled: true },
+      { id: 'men', name: 'Men Department', enabled: true },
+      { id: 'womens', name: "Woman's Department", enabled: true },
+      { id: 'ebenezer', name: 'Ebenezer Department', enabled: true },
+      { id: 'church_employees', name: 'Church Employees', enabled: true },
+      { id: 'maintenance', name: 'Maintenance Department', enabled: true },
+      { id: 'building_committee', name: 'Building Committee', enabled: true },
+      { id: 'sunday_school', name: 'Sunday School', enabled: true }
     ];
     const DEPARTMENT_LABELS = {
       admin: 'Admin',
@@ -7423,14 +7450,27 @@
     return localFallbackSummary(kind, context);
   }
 
+  function conciseExtract(value, limit = 520) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];
+    let out = '';
+    for (const sentence of sentences) {
+      const candidate = (out ? out + ' ' : '') + sentence.trim();
+      if (candidate.length > limit) break;
+      out = candidate;
+    }
+    return (out || text.slice(0, limit)).trim() + (text.length > limit ? '…' : '');
+  }
+
   function localFallbackSummary(kind, context) {
     if (kind === 'weekly') {
       const notes = String(context.rawNotes || '').replace(/\s+/g, ' ').trim();
-      const noteLead = notes ? notes.slice(0, 420) + (notes.length > 420 ? '…' : '') : 'No narrative observations were recorded.';
-      return `WEEKLY SERVICE SUMMARY — ${context.serviceDate || ''} (${context.serviceType || 'Service'}). ` +
-        `Attendance was ${number(context.men)} men and ${number(context.women)} women, with ${number(context.visitors)} visitors, ` +
-        `giving a total attendance of ${attendanceTotal(context.men, context.women, context.visitors)}. ` +
-        `The service recorded ${number(context.visitors)} visitor(s). Key observations: ${noteLead}`;
+      const noteLead = conciseExtract(notes, 520) || 'No narrative observations were recorded.';
+      const total = Number(context.totalAttendance ?? attendanceTotal(context.men, context.women, context.visitors));
+      const extra = context.classRecords ? ` Sunday School class attendance: ${context.classRecords.map(c => `${c.className} ${number(c.males)+number(c.females)}`).join(', ')}.` : '';
+      return `WEEKLY DEPARTMENT SUMMARY — ${context.department || ''} — ${context.serviceDate || ''} (${context.serviceType || 'Weekly Report'}). ` +
+        `Recorded attendance: ${total}.${extra} Key activities, outcomes and matters requiring attention: ${noteLead}`;
     }
     const items = Array.isArray(context.reports) ? context.reports : [];
     const total = items.reduce((a, r) => ({
@@ -7440,7 +7480,7 @@
     const periodLabel = context.periodLabel || '';
     const summaries = items.map(r => r.aiSummary || '').filter(Boolean).slice(0, 8).join(' ');
     const periodName = kind === 'annual' ? 'ANNUAL' : 'MONTHLY';
-    return `${periodName} EXECUTIVE SUMMARY — ${department} — ${periodLabel}. ` +
+    return `${periodName} EXECUTIVE SUMMARY — ${context.department || 'Department'} — ${periodLabel}. ` +
       `Across ${items.length} source report(s), attendance totals were ${total.men} men, ${total.women} women and ${total.visitors} visitors ` +
       `(${totalAttendance} total attendances). ${summaries ? 'Key service themes: ' + summaries.slice(0, 950) : 'No narrative summaries were available.'}`;
   }
@@ -7465,17 +7505,67 @@
     document.getElementById('ministry-form-title').textContent = `${dept.name} Service Report`;
     const date = document.getElementById('usher-service-date');
     if (date && !date.value) date.value = localISODate();
+    const isUshering = departmentId === 'ushering';
+    const isSundaySchool = departmentId === 'sunday_school';
+    document.getElementById('ushering-class-attendance').style.display = isUshering ? 'block' : 'none';
+    document.getElementById('sunday-school-class-fields').style.display = isSundaySchool ? 'block' : 'none';
+    document.querySelectorAll('#ministry-service-form .ministry-form-grid, #ministry-service-form .visitor-section').forEach(el => {
+      if (el.id === 'ushering-class-attendance' || el.id === 'sunday-school-class-fields') return;
+      el.style.display = isSundaySchool && (el.querySelector('#usher-men') || el.querySelector('#usher-visitors-body')) ? 'none' : '';
+    });
+    renderSundaySchoolClassInputs();
     calculateUsherAttendance();
+    if (isUshering) loadSundaySchoolCountsForDate();
     document.getElementById('usher-submit-status').textContent = '';
     runDueDepartmentRollups();
+  }
+
+  function renderSundaySchoolClassInputs() {
+    const host = document.getElementById('sunday-school-classes');
+    if (!host || host.dataset.ready === '1') return;
+    host.dataset.ready = '1';
+    host.innerHTML = [1,2,3,4].map(n => `
+      <article class="ministry-form-card" style="margin:14px 0;padding:16px;border:1px solid #dbe3ee;border-radius:12px">
+        <h4>Sunday School C${n}</h4>
+        <div class="ministry-form-grid">
+          <div class="form-group"><label>Teacher 1 Name</label><input data-ss="teacher1" data-class="${n}" type="text" placeholder="Teacher 1"></div>
+          <div class="form-group"><label>Teacher 2 Name</label><input data-ss="teacher2" data-class="${n}" type="text" placeholder="Teacher 2"></div>
+          <div class="form-group"><label>Age From</label><input data-ss="ageFrom" data-class="${n}" type="number" min="0" max="100" placeholder="e.g. 7"></div>
+          <div class="form-group"><label>Age To</label><input data-ss="ageTo" data-class="${n}" type="number" min="0" max="100" placeholder="e.g. 10"></div>
+          <div class="form-group"><label>Females</label><input data-ss="females" data-class="${n}" type="number" min="0" value="0"></div>
+          <div class="form-group"><label>Males</label><input data-ss="males" data-class="${n}" type="number" min="0" value="0"></div>
+          <div class="form-group"><label>Lesson Topic</label><input data-ss="topic" data-class="${n}" type="text" placeholder="Lesson topic"></div>
+          <div class="form-group" style="grid-column:1/-1"><label>Brief Lesson Taught</label><textarea data-ss="lesson" data-class="${n}" rows="2" placeholder="Briefly describe what was taught"></textarea></div>
+        </div>
+      </article>`).join('');
+  }
+
+  function collectSundaySchoolClasses() {
+    return [1,2,3,4].map(n => {
+      const get = key => document.querySelector(`[data-ss="${key}"][data-class="${n}"]`)?.value.trim() || '';
+      return { className:`C${n}`, teacher1:get('teacher1'), teacher2:get('teacher2'), ageFrom:number(get('ageFrom')), ageTo:number(get('ageTo')), females:number(get('females')), males:number(get('males')), topic:get('topic'), lesson:get('lesson') };
+    }).filter(c => c.teacher1 || c.teacher2 || c.topic || c.lesson || c.females || c.males);
+  }
+
+  function loadSundaySchoolCountsForDate() {
+    const date = document.getElementById('usher-service-date')?.value || localISODate();
+    const reports = reportsFor('sunday_school').filter(r => r.date === date);
+    const latest = reports.sort((a,b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+    [1,2,3,4].forEach(n => {
+      const cls = (latest?.classRecords || []).find(c => c.className === `C${n}`);
+      const input = document.getElementById(`usher-class-${n}`);
+      if (input) input.value = cls ? number(cls.males) + number(cls.females) : 0;
+    });
+    calculateUsherAttendance();
   }
 
   function calculateUsherAttendance() {
     const men = number(document.getElementById('usher-men')?.value);
     const women = number(document.getElementById('usher-women')?.value);
     const visitors = number(document.getElementById('usher-visitors-count')?.value);
+    const classTotal = [1,2,3,4].reduce((sum, n) => sum + number(document.getElementById(`usher-class-${n}`)?.value), 0);
     const total = document.getElementById('usher-total');
-    if (total) total.value = attendanceTotal(men, women, visitors);
+    if (total) total.value = attendanceTotal(men, women, visitors) + classTotal;
   }
 
   function addUsherVisitorRow(values = {}) {
@@ -7524,10 +7614,13 @@
     if (!dept) return;
     const date = document.getElementById('usher-service-date').value;
     const serviceType = document.getElementById('usher-service-type').value;
-    const men = number(document.getElementById('usher-men').value);
-    const women = number(document.getElementById('usher-women').value);
-    const visitorDetails = collectUsherVisitors();
-    const visitorCount = Math.max(number(document.getElementById('usher-visitors-count').value), visitorDetails.length);
+    const isSundaySchool = activeMinistryId === 'sunday_school';
+    const men = isSundaySchool ? 0 : number(document.getElementById('usher-men').value);
+    const women = isSundaySchool ? 0 : number(document.getElementById('usher-women').value);
+    const visitorDetails = isSundaySchool ? [] : collectUsherVisitors();
+    const visitorCount = isSundaySchool ? 0 : Math.max(number(document.getElementById('usher-visitors-count').value), visitorDetails.length);
+    const classRecords = isSundaySchool ? collectSundaySchoolClasses() : [];
+    const classAttendance = [1,2,3,4].reduce((sum,n) => sum + number(document.getElementById(`usher-class-${n}`)?.value), 0);
     const rawNotes = document.getElementById('usher-service-notes').value.trim();
     if (!date || !serviceType || !rawNotes) {
       document.getElementById('usher-submit-status').textContent = 'Please complete the service date, type and report notes.';
@@ -7535,13 +7628,20 @@
     }
     const status = document.getElementById('usher-submit-status');
     status.textContent = 'Preparing AI summary and saving report…';
-    const context = { serviceDate: date, serviceType, men, women, visitors: visitorCount, total: attendanceTotal(men, women, visitorCount), visitorDetails, rawNotes };
+    if (isSundaySchool && !classRecords.length) {
+      status.textContent = 'Please complete at least one class report before submitting.';
+      return;
+    }
+    const total = isSundaySchool
+      ? classRecords.reduce((sum,c) => sum + c.males + c.females, 0)
+      : attendanceTotal(men, women, visitorCount) + classAttendance;
+    const context = { department: dept.name, serviceDate: date, serviceType, men, women, visitors: visitorCount, total, totalAttendance: total, classAttendance, classRecords, visitorDetails, rawNotes };
     const aiSummary = await summarizeWithAI('weekly', dept.name, context);
     const report = {
       id: `weekly-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       reportType: 'Weekly', date, serviceType, men, women, visitors: visitorCount,
-      totalAttendance: context.total, visitorDetails, rawNotes, aiSummary,
-      status: 'Submitted', createdAt: new Date().toISOString()
+      totalAttendance: context.total, classAttendance, classRecords, visitorDetails,
+      rawNotes: '', aiSummary, status: 'Submitted', createdAt: new Date().toISOString()
     };
     const reports = reportsFor(activeMinistryId);
     reports.push(report);
@@ -7555,6 +7655,8 @@
     document.getElementById('usher-visitors-count').value = 0;
     document.getElementById('usher-visitors-body').innerHTML = '';
     document.getElementById('usher-total').value = 0;
+    document.querySelectorAll('[data-ss]').forEach(el => { if (el.type === 'number') el.value = 0; else el.value = ''; });
+    [1,2,3,4].forEach(n => { const el = document.getElementById(`usher-class-${n}`); if (el) el.value = 0; });
     await runDueDepartmentRollups();
   }
 
@@ -7658,6 +7760,8 @@
         <table><thead><tr><th>Men</th><th>Women</th><th>Visitors</th><th>Total Attendance</th></tr></thead>
         <tbody><tr><td>${number(report.men)}</td><td>${number(report.women)}</td><td>${number(report.visitors)}</td><td>${number(report.totalAttendance) || attendanceTotal(report.men, report.women, report.visitors)}</td></tr></tbody></table>
         <h3>AI Executive Summary</h3><p>${escapeHtml(report.aiSummary || 'No AI summary available.')}</p>
+        ${Array.isArray(report.classRecords) && report.classRecords.length ? `<h3>Sunday School Class Details</h3><table><thead><tr><th>Class</th><th>Teachers</th><th>Age</th><th>Females</th><th>Males</th><th>Topic</th><th>Lesson</th></tr></thead><tbody>${report.classRecords.map(c => `<tr><td>${escapeHtml(c.className)}</td><td>${escapeHtml([c.teacher1,c.teacher2].filter(Boolean).join(' / '))}</td><td>${escapeHtml(c.ageFrom)}–${escapeHtml(c.ageTo)}</td><td>${number(c.females)}</td><td>${number(c.males)}</td><td>${escapeHtml(c.topic)}</td><td>${escapeHtml(c.lesson)}</td></tr>`).join('')}</tbody></table>` : ''} 
+        ${report.classAttendance ? `<p><strong>Sunday School C1–C4 attendance:</strong> ${number(report.classAttendance)}</p>` : ''}
         <h3>Visitor Contacts</h3><table><thead><tr><th>#</th><th>Full Name</th><th>Phone</th><th>Physical Address</th><th>Notes</th></tr></thead><tbody>${visitorRows}</tbody></table>
         <h3>Raw Service Notes</h3><p>${escapeHtml(report.rawNotes || 'No raw notes stored for this roll-up.')}</p>
         ${sourceSummary}
@@ -7734,12 +7838,14 @@
       // Manual annual generation remains allowed for testing; it aggregates the months available.
     }
     const totals = source.reduce((sum, r) => ({
-      men: sum.men + number(r.men), women: sum.women + number(r.women), visitors: sum.visitors + number(r.visitors)
-    }), { men: 0, women: 0, visitors: 0 });
+      men: sum.men + number(r.men), women: sum.women + number(r.women), visitors: sum.visitors + number(r.visitors),
+      classAttendance: sum.classAttendance + number(r.classAttendance),
+      totalAttendance: sum.totalAttendance + number(r.totalAttendance || (number(r.men)+number(r.women)+number(r.visitors)+number(r.classAttendance)))
+    }), { men: 0, women: 0, visitors: 0, classAttendance: 0, totalAttendance: 0 });
     const periodLabel = kind === 'monthly'
       ? new Date(`${periodKey}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
       : String(year);
-    const context = { reports: source, ...totals, totalAttendance: attendanceTotal(totals.men, totals.women, totals.visitors), periodLabel };
+    const context = { reports: source, ...totals, totalAttendance: totals.totalAttendance, periodLabel, department: dept.name };
     const aiSummary = await summarizeWithAI(kind, dept.name, context);
     const report = {
       id: `${kind}-${departmentId}-${periodKey}`, rollupKey: `${kind}-${departmentId}-${periodKey}`,
@@ -7801,8 +7907,9 @@
 
   renderMinistryLoginOptions();
   document.getElementById('usher-service-date').value = localISODate();
-  ['usher-men', 'usher-women', 'usher-visitors-count'].forEach(id =>
+  ['usher-men', 'usher-women', 'usher-visitors-count', 'usher-class-1', 'usher-class-2', 'usher-class-3', 'usher-class-4'].forEach(id =>
     document.getElementById(id)?.addEventListener('input', calculateUsherAttendance));
+  document.getElementById('usher-service-date')?.addEventListener('change', () => { if (activeMinistryId === 'ushering') loadSundaySchoolCountsForDate(); });
   document.getElementById('ministry-service-form')?.addEventListener('submit', handleMinistryServiceSubmit);
   document.getElementById('department-report-modal')?.addEventListener('click', event => {
     if (event.target.id === 'department-report-modal') closeDepartmentReportModal();
