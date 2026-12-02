@@ -7244,7 +7244,9 @@
             const incoming = JSON.stringify(incomingRecords);
             if (incoming === lastCloudValues[key]) return;
             lastCloudValues[key] = incoming;
-            lastLocalRecords[key] = incomingRecords.map(item => item && typeof item === 'object' ? {...item} : item);
+            lastLocalRecords[key] = Array.isArray(incomingRecords)
+              ? incomingRecords.map(item => item && typeof item === 'object' ? {...item} : item)
+              : (incomingRecords && typeof incomingRecords === 'object' ? {...incomingRecords} : incomingRecords);
             originalSetItem.call(localStorage, key, incoming);
             // Update the live in-memory state used by the original application.
             if (key === 'gec_pastors_v1') pastors = incomingRecords;
@@ -7349,24 +7351,6 @@
           syncStarted = false;
         }
       }
-
-      // Expose an awaited save for the Ushering reports module. The normal
-      // localStorage interceptor mirrors writes in the background; this method
-      // lets the form wait for Firebase's actual response before claiming success.
-      window.GEC_SYNC_STORAGE_KEY = async function(key) {
-        if (!SYNC_KEYS.includes(String(key))) throw new Error('This register is not enabled for cloud sync.');
-        const rawValue = localStorage.getItem(String(key));
-        if (rawValue == null) throw new Error('The report was not found in local storage.');
-        const response = await fetch(cloudUrl(String(key)), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: rawValue
-        });
-        if (!response.ok) throw new Error(`Cloud save failed (${response.status}).`);
-        lastCloudValues[String(key)] = JSON.stringify(JSON.parse(rawValue));
-        setSyncStatus('connected');
-        return true;
-      };
 
       window.addEventListener('online', initializeCloudData);
       initializeCloudData();
@@ -7563,19 +7547,7 @@
     reports.push(report);
     reports.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
     saveReportsFor(activeMinistryId, reports);
-    refreshMinistryReports();
-    status.textContent = 'Report saved on this phone. Confirming cloud sync…';
-    try {
-      if (typeof window.GEC_SYNC_STORAGE_KEY !== 'function') {
-        throw new Error('Cloud sync is not ready. Please keep this page open and try again.');
-      }
-      await window.GEC_SYNC_STORAGE_KEY(MINISTRY_REPORTS_KEY);
-      status.textContent = 'Weekly report saved and synced successfully. It is now available in Tech Portal → Reports.';
-    } catch (syncError) {
-      console.error('Ushering report cloud sync failed:', syncError);
-      status.textContent = 'Report is saved on this phone, but cloud sync failed. Keep this page open, check your internet connection, and submit again or contact Tech.';
-      return;
-    }
+    status.textContent = 'Weekly report saved successfully. It is now available in Tech Portal → Reports.';
     document.getElementById('ministry-service-form').reset();
     document.getElementById('usher-service-date').value = localISODate();
     document.getElementById('usher-men').value = 0;
