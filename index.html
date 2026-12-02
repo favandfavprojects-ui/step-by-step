@@ -65,7 +65,8 @@
             margin-bottom: 6px;
         }
 
-        .form-group select {
+        .form-group select,
+        .form-group input {
             width: 100%;
             padding: 11px 12px;
             font-size: 14px;
@@ -74,11 +75,15 @@
             border: 1px solid #cbd5e1;
             border-radius: 6px;
             outline: none;
-            cursor: pointer;
             transition: border-color 0.2s;
         }
 
-        .form-group select:focus {
+        .form-group select {
+            cursor: pointer;
+        }
+
+        .form-group select:focus,
+        .form-group input:focus {
             border-color: #2563eb;
         }
 
@@ -114,6 +119,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
             position: sticky;
             top: 0;
             z-index: 10;
@@ -154,6 +161,30 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn-header-secondary {
+            padding: 8px 14px;
+            background-color: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+
+        .btn-header-secondary:hover {
+            background-color: #f8fafc;
+            border-color: #94a3b8;
+        }
+
+        .btn-header-secondary.active {
+            background-color: #eff6ff;
+            border-color: #2563eb;
+            color: #1d4ed8;
         }
 
         .btn-message {
@@ -234,6 +265,104 @@
             color: #64748b;
             font-size: 14px;
             line-height: 1.5;
+        }
+
+        /* Employee Register View */
+        .register-section {
+            display: none;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .register-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .register-header h3 {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .register-form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            align-items: end;
+            padding: 18px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background-color: #f8fafc;
+        }
+
+        .register-form-grid .form-group {
+            margin-bottom: 0;
+        }
+
+        .table-wrapper {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            overflow-x: auto;
+            background-color: #ffffff;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        th {
+            background-color: #f8fafc;
+            font-weight: 600;
+            color: #334155;
+            font-size: 13px;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .status-pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-in {
+            background-color: #dcfce7;
+            color: #166534;
+        }
+
+        .status-out {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+
+        .btn-sm {
+            padding: 5px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 5px;
+            border: 1px solid #cbd5e1;
+            background-color: #ffffff;
+            color: #0f172a;
+            cursor: pointer;
+        }
+
+        .btn-sm:hover {
+            background-color: #f1f5f9;
         }
 
         /* Message Drawer / Modal */
@@ -417,6 +546,7 @@
                 <span class="sync-badge" id="syncStatus"><span class="sync-dot"></span> Live Sync</span>
             </div>
             <div class="header-actions">
+                <button type="button" class="btn-header-secondary" id="btnEmployeeRegister">Employee Register</button>
                 <button type="button" class="btn-message" id="btnMessage">
                     Message
                     <span class="notif-dot" id="notifDot"></span>
@@ -426,9 +556,61 @@
         </header>
 
         <main class="portal-content">
-            <div class="workspace-card">
+            <!-- Default Workspace View -->
+            <div class="workspace-card" id="defaultWorkspace">
                 <h3 id="workspaceHeading">Office Workspace</h3>
-                <p id="workspaceDesc">Connected to Firebase Realtime Database for live inter-office messaging. Incoming messages trigger an audio click and display a red notification dot on the Message button.</p>
+                <p id="workspaceDesc">Connected to Firebase Realtime Database for live inter-office messaging and employee register tracking. Incoming messages trigger an audio click and display a red notification dot on the Message button.</p>
+            </div>
+
+            <!-- Employee Register View -->
+            <div class="register-section" id="registerSection">
+                <div class="register-header">
+                    <h3>Employee Register (Live Sync)</h3>
+                    <button type="button" class="btn-logout" id="btnBackWorkspace">Back to Workspace</button>
+                </div>
+
+                <form class="register-form-grid" id="registerForm">
+                    <div class="form-group">
+                        <label for="empName">Full Name</label>
+                        <input type="text" id="empName" placeholder="e.g. John Banda" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="empRole">Role / Title</label>
+                        <input type="text" id="empRole" placeholder="e.g. Technician / Officer" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="empOffice">Office</label>
+                        <select id="empOffice" required>
+                            <option value="Department - Office 1">Department - Office 1</option>
+                            <option value="Department - Office 2">Department - Office 2</option>
+                            <option value="Admin">Admin Office</option>
+                            <option value="Tech">Tech Office</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <button type="submit" class="btn-login">Register Employee</button>
+                    </div>
+                </form>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Employee Name</th>
+                                <th>Role / Title</th>
+                                <th>Office</th>
+                                <th>Status</th>
+                                <th>Last Updated</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employeeTableBody">
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No employees registered yet.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </main>
     </div>
@@ -472,9 +654,11 @@
         let currentUser = null;
         let isModalOpen = false;
         let messages = [];
+        let employees = {};
         let knownMessageIds = new Set();
         let initialLoadComplete = false;
-        let evtSource = null;
+        let msgEvtSource = null;
+        let empEvtSource = null;
 
         // DOM Elements
         const loginView = document.getElementById('loginView');
@@ -486,6 +670,15 @@
         const messageList = document.getElementById('messageList');
         const recipientSelect = document.getElementById('recipientSelect');
         const messageInput = document.getElementById('messageInput');
+
+        // Employee Register DOM
+        const btnEmployeeRegister = document.getElementById('btnEmployeeRegister');
+        const defaultWorkspace = document.getElementById('defaultWorkspace');
+        const registerSection = document.getElementById('registerSection');
+        const btnBackWorkspace = document.getElementById('btnBackWorkspace');
+        const registerForm = document.getElementById('registerForm');
+        const employeeTableBody = document.getElementById('employeeTableBody');
+        const empOfficeSelect = document.getElementById('empOffice');
 
         // Web Audio API Crisp Click Sound Generator
         let audioCtx = null;
@@ -530,6 +723,7 @@
             currentUser = selected;
             portalTitle.textContent = currentUser;
             workspaceHeading.textContent = `${currentUser} Workspace`;
+            empOfficeSelect.value = currentUser;
 
             recipientSelect.innerHTML = `<option value="ALL">Broadcast to All Offices</option>`;
             OFFICES.forEach(office => {
@@ -546,20 +740,135 @@
 
             loginView.style.display = 'none';
             portalView.style.display = 'flex';
+            showWorkspaceView();
 
             initialLoadComplete = false;
             knownMessageIds.clear();
             messages = [];
+            employees = {};
             notifDot.style.display = 'none';
 
             startRealtimeSync();
         });
 
+        // Toggle Employee Register View
+        function showRegisterView() {
+            defaultWorkspace.style.display = 'none';
+            registerSection.style.display = 'flex';
+            btnEmployeeRegister.classList.add('active');
+        }
+
+        function showWorkspaceView() {
+            registerSection.style.display = 'none';
+            defaultWorkspace.style.display = 'block';
+            btnEmployeeRegister.classList.remove('active');
+        }
+
+        btnEmployeeRegister.addEventListener('click', () => {
+            if (registerSection.style.display === 'flex') {
+                showWorkspaceView();
+            } else {
+                showRegisterView();
+            }
+        });
+
+        btnBackWorkspace.addEventListener('click', showWorkspaceView);
+
+        // Add Employee to Firebase
+        registerForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const name = document.getElementById('empName').value.trim();
+            const role = document.getElementById('empRole').value.trim();
+            const office = empOfficeSelect.value;
+            if (!name || !role || !office) return;
+
+            const empId = 'emp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+            const newEmp = {
+                id: empId,
+                name: name,
+                role: role,
+                office: office,
+                status: 'Checked In',
+                updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                createdAt: Date.now()
+            };
+
+            document.getElementById('empName').value = '';
+            document.getElementById('empRole').value = '';
+
+            employees[empId] = newEmp;
+            renderEmployees();
+
+            try {
+                await fetch(`${FIREBASE_DB_URL}/employees/${empId}.json`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(newEmp)
+                });
+            } catch (err) {
+                console.error("Employee sync error:", err);
+            }
+        });
+
+        // Toggle Employee Check-In / Check-Out Status
+        window.toggleEmployeeStatus = async function(empId) {
+            const emp = employees[empId];
+            if (!emp) return;
+
+            const nextStatus = emp.status === 'Checked In' ? 'Checked Out' : 'Checked In';
+            const updatedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            emp.status = nextStatus;
+            emp.updatedAt = updatedTime;
+            renderEmployees();
+
+            try {
+                await fetch(`${FIREBASE_DB_URL}/employees/${empId}.json`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: nextStatus, updatedAt: updatedTime })
+                });
+            } catch (err) {
+                console.error("Employee status update error:", err);
+            }
+        };
+
+        function renderEmployees() {
+            const list = Object.values(employees).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+            if (list.length === 0) {
+                employeeTableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">No employees registered yet.</td></tr>`;
+                return;
+            }
+
+            employeeTableBody.innerHTML = list.map(emp => {
+                const isCheckedIn = emp.status === 'Checked In';
+                return `
+                    <tr>
+                        <td><strong>${escapeHtml(emp.name)}</strong></td>
+                        <td>${escapeHtml(emp.role)}</td>
+                        <td>${escapeHtml(emp.office)}</td>
+                        <td><span class="status-pill ${isCheckedIn ? 'status-in' : 'status-out'}">${escapeHtml(emp.status)}</span></td>
+                        <td>${escapeHtml(emp.updatedAt || '-')}</td>
+                        <td>
+                            <button type="button" class="btn-sm" onclick="toggleEmployeeStatus('${escapeHtml(emp.id)}')">
+                                ${isCheckedIn ? 'Check Out' : 'Check In'}
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
         // Switch Office / Logout
         document.getElementById('btnLogout').addEventListener('click', () => {
-            if (evtSource) {
-                evtSource.close();
-                evtSource = null;
+            if (msgEvtSource) {
+                msgEvtSource.close();
+                msgEvtSource = null;
+            }
+            if (empEvtSource) {
+                empEvtSource.close();
+                empEvtSource = null;
             }
             currentUser = null;
             isModalOpen = false;
@@ -691,16 +1000,14 @@
             return div.innerHTML;
         }
 
-        // Start Firebase Realtime SSE Stream
+        // Start Firebase Realtime SSE Streams (Messages + Employees)
         function startRealtimeSync() {
-            if (evtSource) {
-                evtSource.close();
-            }
+            if (msgEvtSource) msgEvtSource.close();
+            if (empEvtSource) empEvtSource.close();
 
-            const streamUrl = `${FIREBASE_DB_URL}/messages.json`;
-            evtSource = new EventSource(streamUrl);
-
-            evtSource.addEventListener('put', (e) => {
+            // 1. Messages Stream
+            msgEvtSource = new EventSource(`${FIREBASE_DB_URL}/messages.json`);
+            msgEvtSource.addEventListener('put', (e) => {
                 const parsed = JSON.parse(e.data);
                 if (parsed && parsed.data) {
                     const list = parsed.path === '/'
@@ -711,11 +1018,49 @@
                 initialLoadComplete = true;
             });
 
-            evtSource.addEventListener('patch', (e) => {
+            msgEvtSource.addEventListener('patch', (e) => {
                 const parsed = JSON.parse(e.data);
                 if (parsed && parsed.data) {
                     handleIncomingData(Object.values(parsed.data));
                 }
+            });
+
+            // 2. Employee Register Stream
+            empEvtSource = new EventSource(`${FIREBASE_DB_URL}/employees.json`);
+            empEvtSource.addEventListener('put', (e) => {
+                const parsed = JSON.parse(e.data);
+                if (!parsed) return;
+
+                if (parsed.path === '/') {
+                    employees = parsed.data || {};
+                } else {
+                    const parts = parsed.path.split('/').filter(Boolean);
+                    if (parts.length === 1) {
+                        if (parsed.data === null) {
+                            delete employees[parts[0]];
+                        } else {
+                            employees[parts[0]] = parsed.data;
+                        }
+                    } else if (parts.length === 2 && employees[parts[0]]) {
+                        employees[parts[0]][parts[1]] = parsed.data;
+                    }
+                }
+                renderEmployees();
+            });
+
+            empEvtSource.addEventListener('patch', (e) => {
+                const parsed = JSON.parse(e.data);
+                if (!parsed || !parsed.data) return;
+
+                if (parsed.path === '/') {
+                    Object.assign(employees, parsed.data);
+                } else {
+                    const parts = parsed.path.split('/').filter(Boolean);
+                    if (parts.length === 1 && employees[parts[0]]) {
+                        Object.assign(employees[parts[0]], parsed.data);
+                    }
+                }
+                renderEmployees();
             });
         }
     </script>
