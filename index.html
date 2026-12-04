@@ -2362,7 +2362,7 @@
         </div>
 
         <div class="excel-banner">GRACE MINISTRIES MISSION, EXPLOITS CENTRE</div>
-        <div class="excel-subbanner">Secretariat Tithes Submission Register</div>
+        <div class="excel-subbanner">Secretariat Tithes &amp; Missions Submission Register</div>
 
         <div class="table-scroll">
           <table class="excel-table req-table">
@@ -2372,8 +2372,10 @@
                 <th>Date Submitted</th>
                 <th>Name of Centre</th>
                 <th>Month</th>
-                <th class="center">Sundays Recorded</th>
-                <th class="num">Total Amount</th>
+                <th class="center">Tithe Entries</th>
+                <th class="center">Missions Entries</th>
+                <th class="num">Tithes Total</th>
+                <th class="num">Missions Total</th>
                 <th>Submitted By</th>
                 <th>Designation</th>
               </tr>
@@ -2384,8 +2386,8 @@
             <tfoot>
               <tr>
                 <td class="row-idx"></td>
-                <td colspan="4">TOTAL SECRETARIAT TITHES SUBMITTED</td>
-                <td class="num" id="admin-sec-grand-total">ZMW 0.00</td>
+                <td colspan="5">TOTAL SECRETARIAT SUBMITTED</td>
+                <td class="num" id="admin-sec-grand-total" colspan="2">ZMW 0.00</td>
                 <td colspan="2"></td>
               </tr>
             </tfoot>
@@ -3231,11 +3233,11 @@
     </main>
   </div>
 
-  <!-- New Secretariat Receipt Modal (Exact Form Replica) -->
+  <!-- New Secretariat Receipt Modal (Original Tithes + Missions Form) -->
   <div class="modal-overlay" id="new-secretariat-modal">
     <div class="modal-card secretariat-modal-card">
       <div class="modal-header">
-        <h4>New Secretariat Tithes Receipt</h4>
+        <h4>New Secretariat Submission</h4>
         <button type="button" class="modal-close" onclick="closeNewSecretariatModal()">&times;</button>
       </div>
       <form id="newSecretariatForm">
@@ -3243,64 +3245,43 @@
           <div class="sec-paper-form">
             <div class="sec-paper-header">
               <div class="sec-org">GRACE MINISTRIES MISSION INTERNATIONAL</div>
-              <div class="sec-title">RECEIPT FOR TITHES SUBMITTED TO SECRETARIAT</div>
-              <div class="sec-accounts">STANCHART AC/NO 0150422285800, ZANACO A/C NO 1085098400244</div>
+              <div class="sec-title">RECEIPTS FOR TITHES SUBMITTED TO SECRETARIAT</div>
+              <div class="sec-accounts">ZANACO A/C NO. 1085098400244</div>
             </div>
-
             <div class="sec-inline-meta">
-              <div class="sec-inline-field">
-                <label for="sec-centre-name">NAME OF CENTRE</label>
-                <input type="text" id="sec-centre-name" placeholder="e.g. Exploits Centre" required>
-              </div>
-              <div class="sec-inline-field">
-                <label for="sec-month">MONTH</label>
-                <input type="text" id="sec-month" placeholder="e.g. November 2026" required>
-              </div>
+              <div class="sec-inline-field"><label for="sec-centre-name">NAME OF CENTRE</label><input type="text" id="sec-centre-name" value="Exploits" required></div>
+              <div class="sec-inline-field"><label for="sec-month">MONTH</label><input type="text" id="sec-month" placeholder="e.g. May 2025" required></div>
             </div>
-
             <div class="sec-grid-scroll">
               <table class="sec-entry-table">
-                <thead>
-                  <tr>
-                    <th style="width: 17%;">DATE ON SUNDAY</th>
-                    <th style="width: 18%;">AMOUNT (ZMW)</th>
-                    <th style="width: 18%;">DATE<br>DEPOSITED/SUBMITTED</th>
-                    <th style="width: 21%;">CASH/CHEQUE NO</th>
-                    <th style="width: 26%;">NAME OF<br>BANK/SECRETARIAT</th>
-                  </tr>
-                </thead>
-                <tbody id="sec-entry-rows-body">
-                  <!-- 5 Sunday rows populated by JS -->
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td>TOTAL</td>
-                    <td style="text-align: right;" id="sec-form-total-amount">ZMW 0.00</td>
-                    <td colspan="3"></td>
-                  </tr>
-                </tfoot>
+                <thead><tr><th>DATE ON SUNDAY</th><th>AMOUNT</th><th>DATE DEPOSITED/SUBMITTED</th><th>CASH/CHEQUE NO.</th><th>NAME OF BANK/SECRETARIAT</th></tr></thead>
+                <tbody id="sec-tithe-rows-body"></tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num" id="sec-tithe-total">ZMW 0.00</td><td colspan="3"></td></tr></tfoot>
               </table>
             </div>
+            <div class="sec-table-actions"><button type="button" class="btn-add-item-row" onclick="addSecretariatRow('tithes')">+ Add Tithe Row</button></div>
 
-            <div class="sec-table-actions">
-              <button type="button" class="btn-add-item-row" onclick="addSecretariatRow()">
-                + Add Sunday Row
-              </button>
+            <div class="sec-paper-header" style="margin-top:1.5rem">
+              <div class="sec-org">GRACE MINISTRIES MISSION INTERNATIONAL</div>
+              <div class="sec-title">RECEIPTS FOR MISSIONS SUBMITTED TO SECRETARIAT</div>
+              <div class="sec-accounts">ZANACO A/C NO. 1085098400143</div>
             </div>
+            <div class="sec-grid-scroll">
+              <table class="sec-entry-table">
+                <thead><tr><th>DATE</th><th>AMOUNT</th><th>DATE DEPOSITED/SUBMITTED</th><th>CASH/CHEQUE NO.</th><th>NAME OF BANK/SECRETARIAT</th></tr></thead>
+                <tbody id="sec-missions-rows-body"></tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num" id="sec-missions-total">ZMW 0.00</td><td colspan="3"></td></tr></tfoot>
+              </table>
+            </div>
+            <div class="sec-table-actions"><button type="button" class="btn-add-item-row" onclick="addSecretariatRow('missions')">+ Add Missions Row</button></div>
 
-            <div class="sec-signoff-grid">
-              <div class="sec-signoff-field">
-                <label for="sec-submitted-by">SUBMITTED BY</label>
-                <input type="text" id="sec-submitted-by" placeholder="Full Name" required>
-              </div>
-              <div class="sec-signoff-field">
-                <label for="sec-designation">DESIGNATION</label>
-                <input type="text" id="sec-designation" placeholder="e.g. Centre Administrator / Pastor" required>
-              </div>
+            <div class="sec-signoff-grid" style="grid-template-columns:1fr">
+              <div class="sec-signoff-field"><label for="sec-submitted-by">SUBMITTED BY</label><input type="text" id="sec-submitted-by" required></div>
+              <div class="sec-signoff-field"><label for="sec-designation">DESIGNATION</label><input type="text" id="sec-designation" required></div>
+              <div class="sec-signoff-field"><label for="sec-pastor-in-charge">PASTOR IN CHARGE</label><input type="text" id="sec-pastor-in-charge"></div>
             </div>
           </div>
         </div>
-
         <div class="modal-footer">
           <button type="button" class="btn-cancel" onclick="closeNewSecretariatModal()">Cancel</button>
           <button type="submit" class="btn-save">Submit Secretariat Form</button>
@@ -3309,67 +3290,50 @@
     </div>
   </div>
 
-  <!-- View Secretariat Receipt Details Modal -->
+  <!-- View Secretariat Submission -->
   <div class="modal-overlay" id="view-secretariat-modal">
     <div class="modal-card secretariat-modal-card">
       <div class="modal-header">
-        <h4>Secretariat Tithes Receipt</h4>
+        <h4>Secretariat Submission</h4>
         <div class="modal-header-actions">
-          <button type="button" class="btn-download-pdf" id="btn-download-secretariat"
-            onclick="downloadSecretariatPDF()">
-            Download PDF
-          </button>
+          <button type="button" class="btn-download-pdf" id="btn-download-secretariat" onclick="downloadSecretariatPDF()">Download PDF</button>
           <button type="button" class="modal-close" onclick="closeViewSecretariatModal()">&times;</button>
         </div>
       </div>
-
       <div class="modal-body">
         <div class="sec-paper-form" id="secretariat-print-area">
           <div class="sec-paper-header">
             <div class="sec-org">GRACE MINISTRIES MISSION INTERNATIONAL</div>
-            <div class="sec-title">RECEIPT FOR TITHES SUBMITTED TO SECRETARIAT</div>
-            <div class="sec-accounts">STANCHART AC/NO 0150422285800, ZANACO A/C NO 1085098400244</div>
+            <div class="sec-title">RECEIPTS FOR TITHES SUBMITTED TO SECRETARIAT</div>
+            <div class="sec-accounts">ZANACO A/C NO. 1085098400244</div>
           </div>
-
           <div class="sec-print-meta">
             <div>NAME OF CENTRE: <span class="dotted-val" id="view-sec-centre">-</span></div>
             <div>MONTH: <span class="dotted-val" id="view-sec-month">-</span></div>
           </div>
-
           <table class="sec-print-table">
-            <thead>
-              <tr>
-                <th>DATE ON SUNDAY</th>
-                <th>AMOUNT</th>
-                <th>DATE DEPOSITED/SUBMITTED</th>
-                <th>CASH/CHEQUE NO</th>
-                <th>NAME OF BANK/SECRETARIAT</th>
-              </tr>
-            </thead>
-            <tbody id="view-sec-rows-body">
-              <!-- Populated when a row is clicked -->
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>TOTAL</td>
-                <td style="text-align: right;" id="view-sec-total">ZMW 0.00</td>
-                <td></td>
-                <td></td>
-                <td></td>
-              </tr>
-            </tfoot>
+            <thead><tr><th>DATE ON SUNDAY</th><th>AMOUNT</th><th>DATE DEPOSITED/SUBMITTED</th><th>CASH/CHEQUE NO.</th><th>NAME OF BANK/SECRETARIAT</th></tr></thead>
+            <tbody id="view-sec-tithe-rows"></tbody>
+            <tfoot><tr><td>TOTAL</td><td class="num" id="view-sec-tithe-total">ZMW 0.00</td><td colspan="3"></td></tr></tfoot>
           </table>
-
+          <div class="sec-paper-header" style="margin-top:1.5rem">
+            <div class="sec-org">GRACE MINISTRIES MISSION INTERNATIONAL</div>
+            <div class="sec-title">RECEIPTS FOR MISSIONS SUBMITTED TO SECRETARIAT</div>
+            <div class="sec-accounts">ZANACO A/C NO. 1085098400143</div>
+          </div>
+          <table class="sec-print-table">
+            <thead><tr><th>DATE</th><th>AMOUNT</th><th>DATE DEPOSITED/SUBMITTED</th><th>CASH/CHEQUE NO.</th><th>NAME OF BANK/SECRETARIAT</th></tr></thead>
+            <tbody id="view-sec-missions-rows"></tbody>
+            <tfoot><tr><td>TOTAL</td><td class="num" id="view-sec-missions-total">ZMW 0.00</td><td colspan="3"></td></tr></tfoot>
+          </table>
           <div class="sec-print-signoff">
             <div>SUBMITTED BY: <span class="dotted-val" id="view-sec-submitted-by">-</span></div>
             <div>DESIGNATION: <span class="dotted-val" id="view-sec-designation">-</span></div>
+            <div>PASTOR IN CHARGE: <span class="dotted-val" id="view-sec-pastor">-</span></div>
           </div>
         </div>
       </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn-cancel" onclick="closeViewSecretariatModal()">Close</button>
-      </div>
+      <div class="modal-footer"><button type="button" class="btn-cancel" onclick="closeViewSecretariatModal()">Close</button></div>
     </div>
   </div>
 
@@ -4915,93 +4879,74 @@
       const tbody = document.getElementById('admin-sec-table-body');
       const countLabel = document.getElementById('admin-sec-count-label');
       const totalEl = document.getElementById('admin-sec-grand-total');
-
-      // Sort latest submitted first (reverse chronological by createdAt / array order)
-      const sortedRecords = [...secretariatRecords].sort((a, b) => {
-        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return timeB - timeA;
-      });
-
+      const sortedRecords = [...secretariatRecords].sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       let overallTotal = 0;
       sortedRecords.forEach(rec => {
-        overallTotal += Number(rec.totalAmount) || 0;
+        const titheTotal = Number(rec.titheTotal ?? rec.totalAmount) || 0;
+        const missionTotal = Number(rec.missionsTotal) || 0;
+        overallTotal += titheTotal + missionTotal;
       });
-
       if (tbody) {
         tbody.innerHTML = '';
-
-        if (sortedRecords.length === 0) {
-          const emptyRow = document.createElement('tr');
-          emptyRow.innerHTML = `
-            <td class="row-idx">-</td>
-            <td colspan="7" style="text-align:center; color:#6b7280; padding:1.25rem;">
-              No Secretariat tithe receipts submitted yet. Click "+ New Secretariat" on the top right to submit one.
-            </td>
-          `;
-          tbody.appendChild(emptyRow);
+        if (!sortedRecords.length) {
+          tbody.innerHTML = '<tr><td class="row-idx">-</td><td colspan="9" style="text-align:center;color:#6b7280;padding:1.25rem;">No Secretariat submissions yet. Click "+ New Secretariat" to submit one.</td></tr>';
         } else {
-          sortedRecords.forEach((rec, index) => {
+          sortedRecords.forEach((rec,index) => {
+            const titheRows = Array.isArray(rec.titheRows) ? rec.titheRows : (Array.isArray(rec.rows) ? rec.rows : []);
+            const missionRows = Array.isArray(rec.missionsRows) ? rec.missionsRows : [];
+            const titheTotal = Number(rec.titheTotal ?? rec.totalAmount) || 0;
+            const missionTotal = Number(rec.missionsTotal) || 0;
             const tr = document.createElement('tr');
             tr.className = 'clickable-row';
-            tr.title = 'Click to view full Secretariat tithes receipt form';
+            tr.title = 'Click to view full Secretariat tithes and missions form';
             tr.onclick = () => openViewSecretariatModal(rec.id);
-
-            const sundayCount = Array.isArray(rec.rows) ? rec.rows.length : 0;
             tr.innerHTML = `
-              <td class="row-idx">${index + 1}</td>
-              <td>${rec.dateSubmitted || SYSTEM_TODAY_STR}</td>
-              <td>${rec.centreName || '-'}</td>
-              <td>${rec.month || '-'}</td>
-              <td class="center">${sundayCount} entr${sundayCount === 1 ? 'y' : 'ies'}</td>
-              <td class="num net-pay-cell">${formatZMW(rec.totalAmount)}</td>
-              <td>${rec.submittedBy || '-'}</td>
-              <td>${rec.designation || '-'}</td>
-            `;
+              <td class="row-idx">${index+1}</td><td>${rec.dateSubmitted || SYSTEM_TODAY_STR}</td>
+              <td>${rec.centreName || '-'}</td><td>${rec.month || '-'}</td>
+              <td class="center">${titheRows.length}</td><td class="center">${missionRows.length}</td>
+              <td class="num net-pay-cell">${formatZMW(titheTotal)}</td><td class="num net-pay-cell">${formatZMW(missionTotal)}</td>
+              <td>${rec.submittedBy || '-'}</td><td>${rec.designation || '-'}</td>`;
             tbody.appendChild(tr);
           });
         }
       }
-
-      if (countLabel) {
-        countLabel.textContent = `${sortedRecords.length} Submission${sortedRecords.length === 1 ? '' : 's'}`;
-      }
-      if (totalEl) {
-        totalEl.textContent = formatZMW(overallTotal);
-      }
+      if (countLabel) countLabel.textContent = `${sortedRecords.length} Submission${sortedRecords.length === 1 ? '' : 's'}`;
+      if (totalEl) totalEl.textContent = formatZMW(overallTotal);
     }
 
-    function addSecretariatRow() {
-      const tbody = document.getElementById('sec-entry-rows-body');
+    function addSecretariatRow(section) {
+      section = section || 'tithes';
+      const tbody = document.getElementById(section === 'missions' ? 'sec-missions-rows-body' : 'sec-tithe-rows-body');
+      if (!tbody) return;
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><input type="date" class="sec-row-sunday"></td>
+        <td><input type="date" class="sec-row-date"></td>
         <td><input type="number" class="num-input sec-row-amount" min="0" step="0.01" placeholder="0.00" oninput="updateSecretariatFormTotal()"></td>
         <td><input type="date" class="sec-row-deposited"></td>
         <td><input type="text" class="sec-row-cheque" placeholder="Cash / Cheque No"></td>
-        <td><input type="text" class="sec-row-bank" placeholder="Bank / Secretariat"></td>
-      `;
+        <td><input type="text" class="sec-row-bank" placeholder="Bank / Secretariat"></td>`;
       tbody.appendChild(tr);
     }
 
     function updateSecretariatFormTotal() {
-      const rows = document.querySelectorAll('#sec-entry-rows-body tr');
-      let sum = 0;
-      rows.forEach(row => {
-        const val = parseFloat(row.querySelector('.sec-row-amount').value) || 0;
-        sum += val;
+      ['tithes','missions'].forEach(section => {
+        const tbodyId = section === 'missions' ? 'sec-missions-rows-body' : 'sec-tithe-rows-body';
+        const totalId = section === 'missions' ? 'sec-missions-total' : 'sec-tithe-total';
+        let sum = 0;
+        document.querySelectorAll(`#${tbodyId} .sec-row-amount`).forEach(input => sum += Number(input.value) || 0);
+        const total = document.getElementById(totalId);
+        if (total) total.textContent = formatZMW(sum);
       });
-      document.getElementById('sec-form-total-amount').textContent = formatZMW(sum);
     }
 
     function openNewSecretariatModal() {
       document.getElementById('newSecretariatForm').reset();
-      const tbody = document.getElementById('sec-entry-rows-body');
-      tbody.innerHTML = '';
-      // Populate 5 Sunday rows matching the exact paper form
-      for (let i = 0; i < 5; i++) {
-        addSecretariatRow();
-      }
+      document.getElementById('sec-centre-name').value = 'Exploits';
+      ['sec-tithe-rows-body','sec-missions-rows-body'].forEach(id => {
+        const body = document.getElementById(id);
+        body.innerHTML = '';
+      });
+      for (let i=0;i<5;i++) { addSecretariatRow('tithes'); addSecretariatRow('missions'); }
       updateSecretariatFormTotal();
       document.getElementById('new-secretariat-modal').classList.add('show');
       document.getElementById('sec-centre-name').focus();
@@ -5012,98 +4957,70 @@
       document.getElementById('newSecretariatForm').reset();
     }
 
-    document.getElementById('newSecretariatForm').addEventListener('submit', function (e) {
-      e.preventDefault();
-
-      const centreName = document.getElementById('sec-centre-name').value.trim();
-      const month = document.getElementById('sec-month').value.trim();
-      const submittedBy = document.getElementById('sec-submitted-by').value.trim();
-      const designation = document.getElementById('sec-designation').value.trim();
-
-      const rowEls = document.querySelectorAll('#sec-entry-rows-body tr');
+    function collectSecretariatRows(tbodyId, dateKey) {
       const rows = [];
-      let totalAmount = 0;
-
-      rowEls.forEach(tr => {
-        const sundayDate = tr.querySelector('.sec-row-sunday').value;
-        const amountRaw = tr.querySelector('.sec-row-amount').value;
-        const amount = parseFloat(amountRaw) || 0;
+      document.querySelectorAll(`#${tbodyId} tr`).forEach(tr => {
+        const date = tr.querySelector('.sec-row-date').value;
+        const amount = Number(tr.querySelector('.sec-row-amount').value) || 0;
         const depositedDate = tr.querySelector('.sec-row-deposited').value;
         const cashChequeNo = tr.querySelector('.sec-row-cheque').value.trim();
         const bankSecretariat = tr.querySelector('.sec-row-bank').value.trim();
-
-        if (sundayDate || amount > 0 || depositedDate || cashChequeNo || bankSecretariat) {
-          rows.push({
-            sundayDate,
-            amount,
-            depositedDate,
-            cashChequeNo,
-            bankSecretariat
-          });
-          totalAmount += amount;
-        }
+        if (date || amount || depositedDate || cashChequeNo || bankSecretariat) rows.push({date, amount, depositedDate, cashChequeNo, bankSecretariat});
       });
+      return rows;
+    }
 
+    document.getElementById('newSecretariatForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const titheRows = collectSecretariatRows('sec-tithe-rows-body');
+      const missionsRows = collectSecretariatRows('sec-missions-rows-body');
+      const titheTotal = titheRows.reduce((sum,row) => sum + row.amount,0);
+      const missionsTotal = missionsRows.reduce((sum,row) => sum + row.amount,0);
       const newRecord = {
-        id: 'SEC-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-        createdAt: new Date().toISOString(),
-        dateSubmitted: SYSTEM_TODAY_STR,
-        centreName,
-        month,
-        rows,
-        totalAmount,
-        submittedBy,
-        designation
+        id:'SEC-'+Date.now()+'-'+Math.floor(Math.random()*1000), createdAt:new Date().toISOString(),
+        dateSubmitted:SYSTEM_TODAY_STR, centreName:document.getElementById('sec-centre-name').value.trim(),
+        month:document.getElementById('sec-month').value.trim(), titheRows, missionsRows, titheTotal, missionsTotal,
+        totalAmount:titheTotal, submittedBy:document.getElementById('sec-submitted-by').value.trim(),
+        designation:document.getElementById('sec-designation').value.trim(),
+        pastorInCharge:document.getElementById('sec-pastor-in-charge').value.trim()
       };
-
-      // Prepend newest submission to the top
       secretariatRecords.unshift(newRecord);
       saveSecretariatRecords();
       renderSecretariatTable();
       closeNewSecretariatModal();
     });
 
+    function renderSecretariatPrintRows(tbodyId, rows, legacyRows) {
+      const tbody = document.getElementById(tbodyId);
+      tbody.innerHTML = '';
+      const data = Array.isArray(rows) ? rows : (Array.isArray(legacyRows) ? legacyRows : []);
+      const count = Math.max(5,data.length);
+      for (let i=0;i<count;i++) {
+        const r = data[i];
+        const tr = document.createElement('tr');
+        const date = r ? (r.date || r.sundayDate || '') : '';
+        tr.innerHTML = `<td>${date || '&nbsp;'}</td><td class="num">${r && Number(r.amount)>0 ? formatZMW(r.amount) : '&nbsp;'}</td><td>${r ? (r.depositedDate || '&nbsp;') : '&nbsp;'}</td><td>${r ? (r.cashChequeNo || '&nbsp;') : '&nbsp;'}</td><td>${r ? (r.bankSecretariat || '&nbsp;') : '&nbsp;'}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
     function openViewSecretariatModal(recordId) {
       const rec = secretariatRecords.find(r => r.id === recordId);
       if (!rec) return;
-
       activeSecretariatRecord = rec;
-
+      const titheRows = Array.isArray(rec.titheRows) ? rec.titheRows : (Array.isArray(rec.rows) ? rec.rows : []);
+      const missionsRows = Array.isArray(rec.missionsRows) ? rec.missionsRows : [];
+      const titheTotal = Number(rec.titheTotal ?? rec.totalAmount) || 0;
+      const missionsTotal = Number(rec.missionsTotal) || 0;
       document.getElementById('view-sec-centre').textContent = rec.centreName || '-';
       document.getElementById('view-sec-month').textContent = rec.month || '-';
       document.getElementById('view-sec-submitted-by').textContent = rec.submittedBy || '-';
       document.getElementById('view-sec-designation').textContent = rec.designation || '-';
-      document.getElementById('view-sec-total').textContent = formatZMW(rec.totalAmount);
-
-      const tbody = document.getElementById('view-sec-rows-body');
-      tbody.innerHTML = '';
-
-      const populatedRows = Array.isArray(rec.rows) ? rec.rows : [];
-      const minDisplayRows = Math.max(5, populatedRows.length);
-
-      for (let i = 0; i < minDisplayRows; i++) {
-        const r = populatedRows[i];
-        const tr = document.createElement('tr');
-        if (r) {
-          tr.innerHTML = `
-            <td class="center">${r.sundayDate || '&nbsp;'}</td>
-            <td class="num">${r.amount > 0 ? formatZMW(r.amount) : '&nbsp;'}</td>
-            <td class="center">${r.depositedDate || '&nbsp;'}</td>
-            <td>${r.cashChequeNo || '&nbsp;'}</td>
-            <td>${r.bankSecretariat || '&nbsp;'}</td>
-          `;
-        } else {
-          tr.innerHTML = `
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-          `;
-        }
-        tbody.appendChild(tr);
-      }
-
+      document.getElementById('view-sec-pastor').textContent = rec.pastorInCharge || '-';
+      document.getElementById('view-sec-tithe-total').textContent = formatZMW(titheTotal);
+      document.getElementById('view-sec-missions-total').textContent = formatZMW(missionsTotal);
+      renderSecretariatPrintRows('view-sec-tithe-rows',titheRows,rec.rows);
+      renderSecretariatPrintRows('view-sec-missions-rows',missionsRows,[]);
       document.getElementById('view-secretariat-modal').classList.add('show');
     }
 
@@ -5114,35 +5031,17 @@
 
     function downloadSecretariatPDF() {
       if (!activeSecretariatRecord) return;
-
       const element = document.getElementById('secretariat-print-area');
       const btn = document.getElementById('btn-download-secretariat');
-      const safeCentre = (activeSecretariatRecord.centreName || 'Centre').replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
-      const safeMonth = (activeSecretariatRecord.month || SYSTEM_CURRENT_YM).replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
-      const fileName = `Secretariat_Tithes_${safeCentre}_${safeMonth}.pdf`;
-
+      const safeCentre = (activeSecretariatRecord.centreName || 'Centre').replace(/[^a-z0-9]/gi,'_').replace(/_+/g,'_');
+      const safeMonth = (activeSecretariatRecord.month || SYSTEM_CURRENT_YM).replace(/[^a-z0-9]/gi,'_').replace(/_+/g,'_');
+      const fileName = `Secretariat_Submission_${safeCentre}_${safeMonth}.pdf`;
       if (typeof html2pdf !== 'undefined') {
-        btn.disabled = true;
-        btn.textContent = 'Generating PDF...';
-
-        const opt = {
-          margin: 10,
-          filename: fileName,
-          image: {type: 'jpeg', quality: 0.98},
-          html2canvas: {scale: 2, useCORS: true, allowTaint: true},
-          jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'}
-        };
-
-        html2pdf().set(opt).from(element).save().then(() => {
-          btn.disabled = false;
-          btn.textContent = 'Download PDF';
-        }).catch(() => {
-          btn.disabled = false;
-          btn.textContent = 'Download PDF';
-        });
-      } else {
-        window.print();
-      }
+        btn.disabled = true; btn.textContent = 'Generating PDF...';
+        html2pdf().set({margin:10,filename:fileName,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,allowTaint:true},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(element).save().then(() => {
+          btn.disabled=false; btn.textContent='Download PDF';
+        }).catch(() => { btn.disabled=false; btn.textContent='Download PDF'; });
+      } else window.print();
     }
 
     /* Requisitions State & Persistence */
