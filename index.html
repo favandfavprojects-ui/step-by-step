@@ -2247,6 +2247,7 @@
           </div>
           <div class="toolbar-right">
             <button type="button" class="btn-register-new" onclick="openCashPayoutModal()">+ Record Cash Payout</button>
+            <button type="button" class="btn-month-nav" onclick="openCashReimburseModal()">Reimburse Used Funds</button>
             <button type="button" class="btn-export-excel" onclick="downloadCashExcel()">Download Cash Excel</button>
           </div>
         </div>
@@ -2260,7 +2261,7 @@
         </div>
         <div class="excel-subbanner">Requisitions — Cash Received / Approval Register</div>
         <div class="table-scroll"><table class="excel-table" id="cash-requisition-table">
-          <thead><tr><th>#</th><th>Requisition Date</th><th>Department</th><th>Requested By</th><th>Purpose / Items</th><th class="num">Amount</th><th>Cash Status</th><th>Decision Date</th><th>Action</th></tr></thead>
+          <thead><tr><th>#</th><th>Requisition Date</th><th>Department</th><th>Requested By</th><th>Purpose / Items</th><th class="num">Amount</th><th>Cash Status</th><th>Decision Date</th><th class="num">Funds Used</th><th class="num">Funds Remaining</th><th>Action</th></tr></thead>
           <tbody id="cash-requisition-body"></tbody>
         </table></div>
         <div class="excel-subbanner">Cash Transactions — Receipts &amp; Payouts</div>
@@ -3384,6 +3385,46 @@
         <div style="margin-top:12px"><label for="cash-payout-purpose">Purpose / Description</label><textarea id="cash-payout-purpose" rows="3" required maxlength="500" placeholder="Explain what the cash is being paid for"></textarea></div>
         <p id="cash-payout-balance-note" style="font-weight:700;color:#166534;margin:12px 0">Available cash: K0.00</p>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button type="button" class="btn-cancel" onclick="closeCashPayoutModal()">Cancel</button><button type="submit" class="btn-save">Save Payout &amp; Generate Receipt</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Allocate a payout to a specific requisition -->
+  <div class="modal-overlay" id="cash-source-payout-modal">
+    <div class="modal-card" style="max-width:650px;width:94%">
+      <div class="modal-header"><h4>Paid Out — Use Requisition Funds</h4><button type="button" class="modal-close" onclick="closeCashSourcePayoutModal()">&times;</button></div>
+      <form id="cash-source-payout-form" style="padding:18px">
+        <div style="background:#f8fafc;border:1px solid #dbe3ec;border-radius:8px;padding:12px;margin-bottom:14px">
+          <div style="font-weight:700">Funds will be charged to:</div><div id="cash-source-payout-req-label" style="margin-top:5px"></div>
+          <div id="cash-source-payout-available" style="font-weight:800;color:#166534;margin-top:6px"></div>
+        </div>
+        <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+          <div><label for="cash-source-payout-date">Payment Date</label><input id="cash-source-payout-date" type="date" required></div>
+          <div><label for="cash-source-payout-amount">Amount (ZMW)</label><input id="cash-source-payout-amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
+          <div><label for="cash-source-payout-payee">Paid To / Recipient</label><input id="cash-source-payout-payee" type="text" maxlength="120" required></div>
+          <div><label for="cash-source-payout-reference">Reference / Voucher No.</label><input id="cash-source-payout-reference" type="text" maxlength="60"></div>
+        </div>
+        <div style="margin-top:12px"><label for="cash-source-payout-purpose">What was the money used for?</label><textarea id="cash-source-payout-purpose" rows="3" maxlength="500" required placeholder="Describe the actual office expense"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button type="button" class="btn-cancel" onclick="closeCashSourcePayoutModal()">Cancel</button><button type="submit" class="btn-save">Confirm Paid Out &amp; Generate Receipt</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reimburse funds temporarily used from another requisition -->
+  <div class="modal-overlay" id="cash-reimburse-modal">
+    <div class="modal-card" style="max-width:650px;width:94%">
+      <div class="modal-header"><h4>Reimburse Used Requisition Funds</h4><button type="button" class="modal-close" onclick="closeCashReimburseModal()">&times;</button></div>
+      <form id="cash-reimburse-form" style="padding:18px">
+        <p style="color:#475569;margin-top:0">Transfer part of a newly received requisition's funds back to the requisition whose money was previously used. This is an internal allocation transfer; it does not add cash a second time.</p>
+        <div style="margin-bottom:12px"><label for="cash-reimburse-target">Requisition whose money was used (reimburse this one)</label><select id="cash-reimburse-target" required style="width:100%"></select><small id="cash-reimburse-outstanding" style="display:block;color:#b45309;margin-top:5px"></small></div>
+        <div style="margin-bottom:12px"><label for="cash-reimburse-source">New requisition providing the reimbursement</label><select id="cash-reimburse-source" required style="width:100%"></select><small id="cash-reimburse-source-available" style="display:block;color:#166534;margin-top:5px"></small></div>
+        <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+          <div><label for="cash-reimburse-date">Transfer Date</label><input id="cash-reimburse-date" type="date" required></div>
+          <div><label for="cash-reimburse-amount">Amount to Reimburse (ZMW)</label><input id="cash-reimburse-amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
+          <div><label for="cash-reimburse-reference">Reference (optional)</label><input id="cash-reimburse-reference" type="text" maxlength="60"></div>
+        </div>
+        <div style="margin-top:12px"><label for="cash-reimburse-notes">Notes (optional)</label><textarea id="cash-reimburse-notes" rows="2" maxlength="300" placeholder="Reimbursement details"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button type="button" class="btn-cancel" onclick="closeCashReimburseModal()">Cancel</button><button type="submit" class="btn-save">Record Reimbursement</button></div>
       </form>
     </div>
   </div>
@@ -7131,6 +7172,25 @@
     function getCashTotals() {
       return cashTransactions.reduce((out, tx) => { if (tx.type === 'RECEIPT') out.received += Number(tx.amount)||0; if (tx.type === 'PAYOUT') out.paid += Number(tx.amount)||0; return out; }, {received:0,paid:0});
     }
+    function getRequisitionByCashId(id) { return requisitions.find(r => r.cashId === id); }
+    function getRequisitionFundsUsed(reqId) {
+      return cashTransactions.reduce((sum, tx) => sum + (tx.type === 'PAYOUT' && tx.fundingRequisitionId === reqId ? Number(tx.amount)||0 : 0), 0);
+    }
+    function getRequisitionFundsReimbursed(reqId) {
+      return cashTransactions.reduce((sum, tx) => sum + (tx.type === 'TRANSFER' && tx.toRequisitionId === reqId ? Number(tx.amount)||0 : 0), 0);
+    }
+    function getRequisitionFundsTransferredOut(reqId) {
+      return cashTransactions.reduce((sum, tx) => sum + (tx.type === 'TRANSFER' && tx.fromRequisitionId === reqId ? Number(tx.amount)||0 : 0), 0);
+    }
+    function getRequisitionFundsAvailable(req) {
+      if (!req || req.cashStatus !== 'APPROVED') return 0;
+      return Math.max(0, (Number(req.grandTotal)||0) - getRequisitionFundsUsed(req.cashId) - getRequisitionFundsTransferredOut(req.cashId) + getRequisitionFundsReimbursed(req.cashId));
+    }
+    function getRequisitionOutstandingReimbursement(req) {
+      if (!req) return 0;
+      return Math.max(0, getRequisitionFundsUsed(req.cashId) - getRequisitionFundsReimbursed(req.cashId));
+    }
+    function cashReqLabel(req) { return `${req.cashId || 'REQ'} — ${req.department || 'Department'} — ${req.requestedBy || 'Requester'} (${cashMoney(req.grandTotal)})`; }
     function cashRequisitionPurpose(req) {
       const names = Array.isArray(req.items) ? req.items.map(x => x.item).filter(Boolean) : [];
       return names.length ? names.join(', ') : (req.notes || 'Department requisition');
@@ -7152,18 +7212,21 @@
       document.getElementById('cash-pending-total').textContent = cashMoney(pendingTotal);
       document.getElementById('cash-req-count').textContent = `${pending.length} Requisition${pending.length===1?'':'s'} Awaiting Cash`;
       body.innerHTML = '';
-      if (!requisitions.length) body.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b">No requisitions have been submitted yet.</td></tr>';
+      if (!requisitions.length) body.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:18px;color:#64748b">No requisitions have been submitted yet.</td></tr>';
       requisitions.forEach((req, i) => {
         const status = req.cashStatus || 'PENDING';
         const row = document.createElement('tr');
         row.style.background = status === 'APPROVED' ? '#dcfce7' : status === 'REJECTED' ? '#f1f5f9' : '#fee2e2';
         const statusText = status === 'APPROVED' ? 'CASH RECEIVED' : status === 'REJECTED' ? 'REJECTED' : 'AWAITING CASH';
-        const actions = status === 'PENDING' ? `<button type="button" class="btn-save" data-cash-approve="${i}" style="padding:6px 10px;margin:2px">Approve</button><button type="button" class="btn-cancel" data-cash-reject="${i}" style="padding:6px 10px;margin:2px">Reject</button>` : status === 'APPROVED' ? '<span style="font-weight:700;color:#166534">Added to cash</span>' : '<span style="font-weight:700;color:#64748b">Decision recorded</span>';
-        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(req.date || '-')}</td><td>${escapeHtml(req.department || '-')}</td><td>${escapeHtml(req.requestedBy || '-')}</td><td>${escapeHtml(cashRequisitionPurpose(req))}</td><td class="num">${cashMoney(req.grandTotal)}</td><td><b>${statusText}</b></td><td>${escapeHtml(req.cashDecisionDate || '-')}</td><td>${actions}</td>`;
+        const actions = status === 'PENDING' ? `<button type="button" class="btn-save" data-cash-approve="${i}" style="padding:6px 10px;margin:2px">Approve</button><button type="button" class="btn-cancel" data-cash-reject="${i}" style="padding:6px 10px;margin:2px">Reject</button>` : status === 'APPROVED' ? `<button type="button" class="btn-month-nav" data-cash-paid-out="${escapeHtml(req.cashId)}" style="padding:6px 10px;margin:2px">Paid Out</button>` : '<span style="font-weight:700;color:#64748b">Decision recorded</span>';
+        const available = status === 'APPROVED' ? getRequisitionFundsAvailable(req) : 0;
+        const used = status === 'APPROVED' ? getRequisitionOutstandingReimbursement(req) : 0;
+        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(req.date || '-')}</td><td>${escapeHtml(req.department || '-')}</td><td>${escapeHtml(req.requestedBy || '-')}</td><td>${escapeHtml(cashRequisitionPurpose(req))}</td><td class="num">${cashMoney(req.grandTotal)}</td><td><b>${statusText}</b></td><td>${escapeHtml(req.cashDecisionDate || '-')}</td><td class="num">${status === 'APPROVED' ? cashMoney(used) : '—'}</td><td class="num">${status === 'APPROVED' ? cashMoney(available) : '—'}</td><td>${actions}</td>`;
         body.appendChild(row);
       });
       body.querySelectorAll('[data-cash-approve]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); approveRequisitionCash(Number(btn.dataset.cashApprove)); }));
       body.querySelectorAll('[data-cash-reject]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); rejectRequisitionCash(Number(btn.dataset.cashReject)); }));
+      body.querySelectorAll('[data-cash-paid-out]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); openCashSourcePayoutModal(btn.dataset.cashPaidOut); }));
       txBody.innerHTML = '';
       let running = 0;
       const sorted = cashTransactions.slice().sort((a,b) => String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
@@ -7174,7 +7237,7 @@
         row.style.cursor = 'pointer';
         row.title = 'Click to open transaction receipt';
         row.dataset.cashTransaction = tx.id;
-        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td><button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">View Receipt</button></td>`;
+        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : tx.type === 'TRANSFER' ? 'REQUISITION REIMBURSEMENT' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td><button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">View Receipt</button></td>`;
         row.addEventListener('click', () => openCashTransactionReceipt(tx.id));
         txBody.appendChild(row);
       });
@@ -7200,6 +7263,78 @@
       if (!confirmed) return;
       req.cashStatus = 'REJECTED'; req.cashDecisionDate = SYSTEM_TODAY_STR; saveRequisitions(); renderCashRegister(); renderRequisitionTables();
     }
+    let selectedCashSourceReqId = null;
+    function openCashSourcePayoutModal(reqId) {
+      const req = getRequisitionByCashId(reqId); if (!req || req.cashStatus !== 'APPROVED') return;
+      const available = getRequisitionFundsAvailable(req);
+      if (available <= 0) { showAppMessage('This requisition has no remaining funds available to use.', 'No Funds Available'); return; }
+      selectedCashSourceReqId = reqId;
+      document.getElementById('cash-source-payout-form').reset();
+      document.getElementById('cash-source-payout-date').value = SYSTEM_TODAY_STR;
+      document.getElementById('cash-source-payout-req-label').textContent = cashReqLabel(req);
+      document.getElementById('cash-source-payout-available').textContent = 'Remaining for this requisition: ' + cashMoney(available);
+      document.getElementById('cash-source-payout-amount').max = String(available);
+      document.getElementById('cash-source-payout-modal').classList.add('show');
+    }
+    function closeCashSourcePayoutModal() { document.getElementById('cash-source-payout-modal').classList.remove('show'); selectedCashSourceReqId = null; }
+    document.getElementById('cash-source-payout-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const req = getRequisitionByCashId(selectedCashSourceReqId); if (!req) return;
+      const amount = Number(document.getElementById('cash-source-payout-amount').value);
+      const available = getRequisitionFundsAvailable(req);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > available + 0.000001) { await showAppMessage(`Enter an amount up to the requisition's remaining funds of ${cashMoney(available)}.`, 'Invalid Amount'); return; }
+      if (amount > getCashBalance() + 0.000001) { await showAppMessage('There is not enough physical cash in the office for this payout.', 'Insufficient Cash'); return; }
+      const tx = {id:'CASH-OUT-'+Date.now(),type:'PAYOUT',date:document.getElementById('cash-source-payout-date').value,payee:document.getElementById('cash-source-payout-payee').value.trim(),reference:document.getElementById('cash-source-payout-reference').value.trim(),description:document.getElementById('cash-source-payout-purpose').value.trim(),amount,fundingRequisitionId:req.cashId,fundingRequisitionLabel:cashReqLabel(req),createdAt:new Date().toISOString()};
+      if (!tx.date || !tx.payee || !tx.description) { await showAppMessage('Complete the payment date, recipient and purpose.', 'Missing Details'); return; }
+      const confirmed = await showAppConfirm(`Record ${cashMoney(amount)} as paid out from ${req.cashId}? This will reduce this requisition's remaining funds and the office cash balance.`, 'Confirm Requisition Payout');
+      if (!confirmed) return;
+      cashTransactions.push(tx); if (!saveCashTransactions()) { cashTransactions.pop(); return; }
+      closeCashSourcePayoutModal(); renderCashRegister(); printCashPayoutReceipt(tx.id);
+    });
+    function openCashReimburseModal() {
+      const target = document.getElementById('cash-reimburse-target');
+      const source = document.getElementById('cash-reimburse-source');
+      const targets = requisitions.filter(r => r.cashStatus === 'APPROVED' && getRequisitionOutstandingReimbursement(r) > 0);
+      const sources = requisitions.filter(r => r.cashStatus === 'APPROVED' && getRequisitionFundsAvailable(r) > 0);
+      target.innerHTML = '<option value="">Select requisition whose money was used</option>' + targets.map(r => `<option value="${escapeHtml(r.cashId)}">${escapeHtml(cashReqLabel(r))}</option>`).join('');
+      source.innerHTML = '<option value="">Select new requisition providing funds</option>' + sources.map(r => `<option value="${escapeHtml(r.cashId)}">${escapeHtml(cashReqLabel(r))}</option>`).join('');
+      document.getElementById('cash-reimburse-form').reset();
+      document.getElementById('cash-reimburse-date').value = SYSTEM_TODAY_STR;
+      document.getElementById('cash-reimburse-outstanding').textContent = '';
+      document.getElementById('cash-reimburse-source-available').textContent = '';
+      target.onchange = updateCashReimburseHints; source.onchange = updateCashReimburseHints;
+      updateCashReimburseHints();
+      document.getElementById('cash-reimburse-modal').classList.add('show');
+    }
+    function updateCashReimburseHints() {
+      const target = getRequisitionByCashId(document.getElementById('cash-reimburse-target').value);
+      const source = getRequisitionByCashId(document.getElementById('cash-reimburse-source').value);
+      document.getElementById('cash-reimburse-outstanding').textContent = target ? 'Still to reimburse: ' + cashMoney(getRequisitionOutstandingReimbursement(target)) : '';
+      document.getElementById('cash-reimburse-source-available').textContent = source ? 'Available in this new requisition: ' + cashMoney(getRequisitionFundsAvailable(source)) : '';
+      const amountInput = document.getElementById('cash-reimburse-amount');
+      if (target && source) amountInput.max = String(Math.min(getRequisitionOutstandingReimbursement(target), getRequisitionFundsAvailable(source)));
+      else amountInput.removeAttribute('max');
+    }
+    function closeCashReimburseModal() { document.getElementById('cash-reimburse-modal').classList.remove('show'); }
+    document.getElementById('cash-reimburse-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const target = getRequisitionByCashId(document.getElementById('cash-reimburse-target').value);
+      const source = getRequisitionByCashId(document.getElementById('cash-reimburse-source').value);
+      const amount = Number(document.getElementById('cash-reimburse-amount').value);
+      if (!target || !source || target.cashId === source.cashId) { await showAppMessage('Select two different approved requisitions.', 'Select Requisitions'); return; }
+      const outstanding = getRequisitionOutstandingReimbursement(target);
+      const available = getRequisitionFundsAvailable(source);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > outstanding + 0.000001 || amount > available + 0.000001) { await showAppMessage(`The amount cannot exceed the outstanding reimbursement (${cashMoney(outstanding)}) or the new requisition's available funds (${cashMoney(available)}).`, 'Invalid Reimbursement'); return; }
+      const date = document.getElementById('cash-reimburse-date').value;
+      if (!date) { await showAppMessage('Enter the reimbursement date.', 'Missing Date'); return; }
+      const tx = {id:'CASH-TRANSFER-'+Date.now(),type:'TRANSFER',date,amount,reference:document.getElementById('cash-reimburse-reference').value.trim() || 'REIMBURSEMENT',description:`Reimbursement of funds used from ${target.cashId} using funds from ${source.cashId}${document.getElementById('cash-reimburse-notes').value.trim() ? ' — '+document.getElementById('cash-reimburse-notes').value.trim() : ''}`,fromRequisitionId:source.cashId,toRequisitionId:target.cashId,createdAt:new Date().toISOString()};
+      const confirmed = await showAppConfirm(`Transfer ${cashMoney(amount)} from ${source.cashId} to restore ${target.cashId}? This changes requisition allocations only; it does not change office cash or total paid out.`, 'Confirm Reimbursement');
+      if (!confirmed) return;
+      cashTransactions.push(tx); if (!saveCashTransactions()) { cashTransactions.pop(); return; }
+      closeCashReimburseModal(); renderCashRegister();
+      showAppMessage(`${cashMoney(amount)} has been allocated back to ${target.cashId}.`, 'Reimbursement Recorded');
+    });
+
     function openCashPayoutModal() {
       const form = document.getElementById('cash-payout-form'); form.reset();
       document.getElementById('cash-payout-date').value = SYSTEM_TODAY_STR;
@@ -7243,13 +7378,13 @@
     function getCashTransactionDetails(tx) {
       const req = tx && tx.type === 'RECEIPT' ? requisitions.find(r => r.cashId === tx.requisitionId) : null;
       return {
-        title: tx.type === 'RECEIPT' ? 'CASH RECEIPT' : 'CASH PAYOUT RECEIPT',
+        title: tx.type === 'RECEIPT' ? 'CASH RECEIPT' : tx.type === 'TRANSFER' ? 'REQUISITION REIMBURSEMENT' : 'CASH PAYOUT RECEIPT',
         number: tx.reference || tx.id || '-',
         date: tx.date || '-',
-        partyLabel: tx.type === 'RECEIPT' ? 'Received From / Department' : 'Paid To',
-        party: tx.type === 'RECEIPT' ? (req ? `${req.department || 'Department'} — ${req.requestedBy || 'Requester'}` : (tx.description || 'Requisition')) : (tx.payee || '-'),
-        purpose: tx.type === 'RECEIPT' ? (req ? cashRequisitionPurpose(req) : (tx.description || 'Requisition cash received')) : (tx.description || '-'),
-        amountLabel: tx.type === 'RECEIPT' ? 'Amount Received' : 'Amount Paid'
+        partyLabel: tx.type === 'RECEIPT' ? 'Received From / Department' : tx.type === 'TRANSFER' ? 'Funds Transferred' : 'Paid To',
+        party: tx.type === 'RECEIPT' ? (req ? `${req.department || 'Department'} — ${req.requestedBy || 'Requester'}` : (tx.description || 'Requisition')) : tx.type === 'TRANSFER' ? `${tx.fromRequisitionId || '-'} → ${tx.toRequisitionId || '-'}` : (tx.payee || '-'),
+        purpose: tx.type === 'RECEIPT' ? (req ? cashRequisitionPurpose(req) : (tx.description || 'Requisition cash received')) : (tx.type === 'PAYOUT' && tx.fundingRequisitionId ? `${tx.description || '-'} (Charged to ${tx.fundingRequisitionId})` : (tx.description || '-')),
+        amountLabel: tx.type === 'RECEIPT' ? 'Amount Received' : tx.type === 'TRANSFER' ? 'Amount Reallocated' : 'Amount Paid'
       };
     }
     function openCashTransactionReceipt(id) {
@@ -7301,9 +7436,9 @@
       win.document.close();
     }
     function downloadCashExcel() {
-      const rows = [['Date','Type','Reference','Department / Payee','Description','Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)']];
+      const rows = [['Date','Type','Reference','Department / Payee','Description','Funding Requisition','Reimbursement From','Reimbursement To','Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)']];
       let balance = 0;
-      cashTransactions.slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).forEach(tx=>{ const incoming=tx.type==='RECEIPT'?Number(tx.amount)||0:0; const outgoing=tx.type==='PAYOUT'?Number(tx.amount)||0:0; balance+=incoming-outgoing; rows.push([tx.date||'',tx.type,tx.reference||tx.id||'',tx.payee||'',tx.description||'',incoming,outgoing,balance]); });
+      cashTransactions.slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).forEach(tx=>{ const incoming=tx.type==='RECEIPT'?Number(tx.amount)||0:0; const outgoing=tx.type==='PAYOUT'?Number(tx.amount)||0:0; balance+=incoming-outgoing; rows.push([tx.date||'',tx.type,tx.reference||tx.id||'',tx.payee||'',tx.description||'',tx.fundingRequisitionId||'',tx.fromRequisitionId||'',tx.toRequisitionId||'',incoming,outgoing,balance]); });
       const csv = rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
       const blob = new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='Office_Cashbook.csv'; a.click(); URL.revokeObjectURL(url);
     }
