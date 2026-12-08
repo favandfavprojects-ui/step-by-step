@@ -2247,6 +2247,7 @@
           </div>
           <div class="toolbar-right">
             <button type="button" class="btn-register-new" onclick="openCashPayoutModal()">+ Record Cash Payout</button>
+            <button type="button" class="btn-month-nav" onclick="openCashUseFundsModal()">Use Funds For</button>
             <button type="button" class="btn-month-nav" onclick="openCashReimburseModal()">Reimburse Used Funds</button>
             <button type="button" class="btn-export-excel" onclick="downloadCashExcel()">Download Cash Excel</button>
           </div>
@@ -3406,6 +3407,26 @@
         </div>
         <div style="margin-top:12px"><label for="cash-source-payout-purpose">What was the money used for?</label><textarea id="cash-source-payout-purpose" rows="3" maxlength="500" required placeholder="Describe the actual office expense"></textarea></div>
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button type="button" class="btn-cancel" onclick="closeCashSourcePayoutModal()">Cancel</button><button type="submit" class="btn-save">Confirm Paid Out &amp; Generate Receipt</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Temporarily use an unpaid department requisition's allocation for another office need -->
+  <div class="modal-overlay" id="cash-use-funds-modal">
+    <div class="modal-card" style="max-width:680px;width:94%">
+      <div class="modal-header"><h4>Use Department Funds For Another Office Need</h4><button type="button" class="modal-close" onclick="closeCashUseFundsModal()">&times;</button></div>
+      <form id="cash-use-funds-form" style="padding:18px">
+        <p style="color:#475569;margin-top:0">Select an approved department requisition that has not been fully paid out. The amount used will be recorded as a cash payout against that department and will appear under Reimburse Used Funds until restored.</p>
+        <div style="margin-bottom:12px"><label for="cash-use-funds-source">Department / Requisition to use funds from</label><select id="cash-use-funds-source" required style="width:100%"><option value="">Select an unpaid department requisition</option></select><small id="cash-use-funds-summary" style="display:block;color:#166534;margin-top:7px"></small></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+          <div><label for="cash-use-funds-date">Date</label><input id="cash-use-funds-date" type="date" required></div>
+          <div><label for="cash-use-funds-amount">Amount being used (ZMW)</label><input id="cash-use-funds-amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
+          <div><label for="cash-use-funds-payee">Paid to / Used by</label><input id="cash-use-funds-payee" type="text" maxlength="120" required placeholder="Recipient / office"></div>
+          <div><label for="cash-use-funds-reference">Reference (optional)</label><input id="cash-use-funds-reference" type="text" maxlength="60" placeholder="Voucher number"></div>
+        </div>
+        <div style="margin-top:12px"><label for="cash-use-funds-purpose">What are these funds being used for?</label><textarea id="cash-use-funds-purpose" rows="3" maxlength="500" required placeholder="Describe the other office expense. A new requisition should later be raised for this expense."></textarea></div>
+        <p id="cash-use-funds-cash-note" style="font-weight:700;color:#166534;margin:12px 0"></p>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button type="button" class="btn-cancel" onclick="closeCashUseFundsModal()">Cancel</button><button type="submit" class="btn-save">Confirm Use of Funds &amp; Generate Receipt</button></div>
       </form>
     </div>
   </div>
@@ -7188,7 +7209,8 @@
     }
     function getRequisitionOutstandingReimbursement(req) {
       if (!req) return 0;
-      return Math.max(0, getRequisitionFundsUsed(req.cashId) - getRequisitionFundsReimbursed(req.cashId));
+      const temporarilyUsed = cashTransactions.reduce((sum, tx) => sum + (tx.type === 'PAYOUT' && tx.temporaryUse === true && tx.fundingRequisitionId === req.cashId ? Number(tx.amount)||0 : 0), 0);
+      return Math.max(0, temporarilyUsed - getRequisitionFundsReimbursed(req.cashId));
     }
     function cashReqLabel(req) { return `${req.cashId || 'REQ'} — ${req.department || 'Department'} — ${req.requestedBy || 'Requester'} (${cashMoney(req.grandTotal)})`; }
     function cashRequisitionPurpose(req) {
@@ -7237,7 +7259,7 @@
         row.style.cursor = 'pointer';
         row.title = 'Click to open transaction receipt';
         row.dataset.cashTransaction = tx.id;
-        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : tx.type === 'TRANSFER' ? 'REQUISITION REIMBURSEMENT' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td><button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">View Receipt</button></td>`;
+        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : tx.type === 'TRANSFER' ? 'REQUISITION REIMBURSEMENT' : tx.temporaryUse ? 'TEMPORARY FUNDS USE' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td><button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">View Receipt</button></td>`;
         row.addEventListener('click', () => openCashTransactionReceipt(tx.id));
         txBody.appendChild(row);
       });
@@ -7291,6 +7313,52 @@
       cashTransactions.push(tx); if (!saveCashTransactions()) { cashTransactions.pop(); return; }
       closeCashSourcePayoutModal(); renderCashRegister(); printCashPayoutReceipt(tx.id);
     });
+    function openCashUseFundsModal() {
+      const select = document.getElementById('cash-use-funds-source');
+      const eligible = requisitions.filter(r => r.cashStatus === 'APPROVED' && getRequisitionFundsAvailable(r) > 0);
+      const grouped = new Map();
+      eligible.forEach(req => { const dept = req.department || 'Unassigned Department'; if (!grouped.has(dept)) grouped.set(dept, []); grouped.get(dept).push(req); });
+      select.innerHTML = '<option value="">Select an unpaid department requisition</option>' + Array.from(grouped.entries()).map(([dept, list]) => `<optgroup label="${escapeHtml(dept)}">${list.map(req => `<option value="${escapeHtml(req.cashId)}">${escapeHtml(req.cashId)} — Approved ${cashMoney(req.grandTotal)} — Available ${cashMoney(getRequisitionFundsAvailable(req))}</option>`).join('')}</optgroup>`).join('');
+      document.getElementById('cash-use-funds-form').reset();
+      document.getElementById('cash-use-funds-date').value = SYSTEM_TODAY_STR;
+      document.getElementById('cash-use-funds-summary').textContent = eligible.length ? `${eligible.length} approved requisition(s) have unpaid funds available. Select one to see its allocation.` : 'No approved requisitions currently have unpaid funds available.';
+      document.getElementById('cash-use-funds-cash-note').textContent = 'Physical cash available in office: ' + cashMoney(getCashBalance());
+      document.getElementById('cash-use-funds-amount').removeAttribute('max');
+      select.onchange = updateCashUseFundsSummary;
+      document.getElementById('cash-use-funds-modal').classList.add('show');
+    }
+    function updateCashUseFundsSummary() {
+      const req = getRequisitionByCashId(document.getElementById('cash-use-funds-source').value);
+      const summary = document.getElementById('cash-use-funds-summary');
+      const amount = document.getElementById('cash-use-funds-amount');
+      if (!req) { summary.textContent = 'Select a department requisition to view its approved amount and unpaid balance.'; amount.removeAttribute('max'); return; }
+      const available = getRequisitionFundsAvailable(req);
+      const used = getRequisitionFundsUsed(req.cashId) + getRequisitionFundsTransferredOut(req.cashId) - getRequisitionFundsReimbursed(req.cashId);
+      summary.textContent = `${req.department || 'Department'} | Approved allocation: ${cashMoney(req.grandTotal)} | Previously used / transferred: ${cashMoney(Math.max(0, used))} | Still available: ${cashMoney(available)}`;
+      amount.max = String(Math.min(available, getCashBalance()));
+      document.getElementById('cash-use-funds-cash-note').textContent = `Physical cash available: ${cashMoney(getCashBalance())} · Maximum you can use now: ${cashMoney(Math.min(available, getCashBalance()))}`;
+    }
+    function closeCashUseFundsModal() { document.getElementById('cash-use-funds-modal').classList.remove('show'); }
+    document.getElementById('cash-use-funds-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const req = getRequisitionByCashId(document.getElementById('cash-use-funds-source').value);
+      if (!req || req.cashStatus !== 'APPROVED') { await showAppMessage('Select an approved department requisition with unpaid funds.', 'Select Department'); return; }
+      const amount = Number(document.getElementById('cash-use-funds-amount').value);
+      const available = getRequisitionFundsAvailable(req);
+      const balance = getCashBalance();
+      if (!Number.isFinite(amount) || amount <= 0 || amount > available + 0.000001 || amount > balance + 0.000001) { await showAppMessage(`The amount cannot exceed the department's available allocation (${cashMoney(available)}) or physical office cash (${cashMoney(balance)}).`, 'Invalid Amount'); return; }
+      const date = document.getElementById('cash-use-funds-date').value;
+      const payee = document.getElementById('cash-use-funds-payee').value.trim();
+      const purpose = document.getElementById('cash-use-funds-purpose').value.trim();
+      if (!date || !payee || !purpose) { await showAppMessage('Complete the date, recipient and purpose.', 'Missing Details'); return; }
+      const tx = {id:'CASH-USE-'+Date.now(),type:'PAYOUT',date,payee,reference:document.getElementById('cash-use-funds-reference').value.trim() || 'TEMP-USE',description:`TEMPORARY USE FOR: ${purpose} (Funds taken from ${req.department || 'Department'} requisition ${req.cashId}; raise a new requisition for this expense)`,amount,fundingRequisitionId:req.cashId,fundingRequisitionLabel:cashReqLabel(req),temporaryUse:true,temporaryUseDepartment:req.department || '',createdAt:new Date().toISOString()};
+      const confirmed = await showAppConfirm(`Use ${cashMoney(amount)} from ${req.department || 'this department'} (${req.cashId}) for ${purpose}? This will reduce office cash and that requisition's available balance. It will appear as outstanding under Reimburse Used Funds.`, 'Confirm Temporary Use of Funds');
+      if (!confirmed) return;
+      cashTransactions.push(tx);
+      if (!saveCashTransactions()) { cashTransactions.pop(); return; }
+      closeCashUseFundsModal(); renderCashRegister(); printCashPayoutReceipt(tx.id);
+    });
+
     function openCashReimburseModal() {
       const target = document.getElementById('cash-reimburse-target');
       const source = document.getElementById('cash-reimburse-source');
