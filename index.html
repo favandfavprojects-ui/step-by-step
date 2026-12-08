@@ -3437,8 +3437,8 @@
       <div class="modal-header"><h4>Reimburse Used Requisition Funds</h4><button type="button" class="modal-close" onclick="closeCashReimburseModal()">&times;</button></div>
       <form id="cash-reimburse-form" style="padding:18px">
         <p style="color:#475569;margin-top:0">Transfer part of a newly received requisition's funds back to the requisition whose money was previously used. This is an internal allocation transfer; it does not add cash a second time.</p>
-        <div style="margin-bottom:12px"><label for="cash-reimburse-target">Requisition whose money was used (reimburse this one)</label><select id="cash-reimburse-target" required style="width:100%"></select><small id="cash-reimburse-outstanding" style="display:block;color:#b45309;margin-top:5px"></small></div>
-        <div style="margin-bottom:12px"><label for="cash-reimburse-source">New requisition providing the reimbursement</label><select id="cash-reimburse-source" required style="width:100%"></select><small id="cash-reimburse-source-available" style="display:block;color:#166534;margin-top:5px"></small></div>
+        <div style="margin-bottom:12px"><label for="cash-reimburse-target">Department whose money was used</label><select id="cash-reimburse-target" required style="width:100%"><option value="">Select department to reimburse</option></select><small id="cash-reimburse-outstanding" style="display:block;color:#b45309;margin-top:5px"></small></div>
+        <div style="margin-bottom:12px"><label for="cash-reimburse-source">New unpaid requisition providing the reimbursement</label><select id="cash-reimburse-source" required style="width:100%"><option value="">Select new unpaid requisition</option></select><small id="cash-reimburse-source-available" style="display:block;color:#166534;margin-top:5px"></small></div>
         <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
           <div><label for="cash-reimburse-date">Transfer Date</label><input id="cash-reimburse-date" type="date" required></div>
           <div><label for="cash-reimburse-amount">Amount to Reimburse (ZMW)</label><input id="cash-reimburse-amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
@@ -7359,48 +7359,92 @@
       closeCashUseFundsModal(); renderCashRegister(); printCashPayoutReceipt(tx.id);
     });
 
+    function getOutstandingReimbursementDepartments() {
+      const grouped = new Map();
+      requisitions.forEach(req => {
+        const outstanding = getRequisitionOutstandingReimbursement(req);
+        if (req.cashStatus !== 'APPROVED' || outstanding <= 0) return;
+        const department = String(req.department || 'Unspecified Department').trim();
+        if (!grouped.has(department)) grouped.set(department, {department, outstanding:0, requisitions:[]});
+        const group = grouped.get(department);
+        group.outstanding += outstanding;
+        group.requisitions.push({req, outstanding});
+      });
+      return Array.from(grouped.values()).sort((a,b) => a.department.localeCompare(b.department));
+    }
+    function getReimbursementSourceRequisitions() {
+      // Only show newly approved requisitions with an untouched allocation.
+      return requisitions.filter(req => req.cashStatus === 'APPROVED' &&
+        getRequisitionFundsAvailable(req) > 0 &&
+        getRequisitionFundsUsed(req.cashId) === 0 &&
+        getRequisitionFundsTransferredOut(req.cashId) === 0);
+    }
     function openCashReimburseModal() {
       const target = document.getElementById('cash-reimburse-target');
       const source = document.getElementById('cash-reimburse-source');
-      const targets = requisitions.filter(r => r.cashStatus === 'APPROVED' && getRequisitionOutstandingReimbursement(r) > 0);
-      const sources = requisitions.filter(r => r.cashStatus === 'APPROVED' && getRequisitionFundsAvailable(r) > 0);
-      target.innerHTML = '<option value="">Select requisition whose money was used</option>' + targets.map(r => `<option value="${escapeHtml(r.cashId)}">${escapeHtml(cashReqLabel(r))}</option>`).join('');
-      source.innerHTML = '<option value="">Select new requisition providing funds</option>' + sources.map(r => `<option value="${escapeHtml(r.cashId)}">${escapeHtml(cashReqLabel(r))}</option>`).join('');
+      const departments = getOutstandingReimbursementDepartments();
+      const sources = getReimbursementSourceRequisitions();
+      target.innerHTML = '<option value="">Select department to reimburse</option>' + departments.map(g => `<option value="${escapeHtml(g.department)}">${escapeHtml(g.department)} — Outstanding ${cashMoney(g.outstanding)}</option>`).join('');
+      source.innerHTML = '<option value="">Select new unpaid requisition</option>' + sources.map(r => `<option value="${escapeHtml(r.cashId)}">${escapeHtml(cashReqLabel(r))} — Available ${cashMoney(getRequisitionFundsAvailable(r))}</option>`).join('');
       document.getElementById('cash-reimburse-form').reset();
       document.getElementById('cash-reimburse-date').value = SYSTEM_TODAY_STR;
-      document.getElementById('cash-reimburse-outstanding').textContent = '';
-      document.getElementById('cash-reimburse-source-available').textContent = '';
+      document.getElementById('cash-reimburse-outstanding').textContent = departments.length ? 'Choose a department to see its outstanding amount.' : 'There are no departments awaiting reimbursement.';
+      document.getElementById('cash-reimburse-source-available').textContent = sources.length ? 'Only newly approved requisitions with no previous payouts or transfers are listed.' : 'No eligible new unpaid requisitions are currently available.';
       target.onchange = updateCashReimburseHints; source.onchange = updateCashReimburseHints;
       updateCashReimburseHints();
       document.getElementById('cash-reimburse-modal').classList.add('show');
     }
     function updateCashReimburseHints() {
-      const target = getRequisitionByCashId(document.getElementById('cash-reimburse-target').value);
+      const department = document.getElementById('cash-reimburse-target').value;
+      const group = getOutstandingReimbursementDepartments().find(g => g.department === department);
       const source = getRequisitionByCashId(document.getElementById('cash-reimburse-source').value);
-      document.getElementById('cash-reimburse-outstanding').textContent = target ? 'Still to reimburse: ' + cashMoney(getRequisitionOutstandingReimbursement(target)) : '';
-      document.getElementById('cash-reimburse-source-available').textContent = source ? 'Available in this new requisition: ' + cashMoney(getRequisitionFundsAvailable(source)) : '';
+      const outstandingEl = document.getElementById('cash-reimburse-outstanding');
+      const sourceEl = document.getElementById('cash-reimburse-source-available');
       const amountInput = document.getElementById('cash-reimburse-amount');
-      if (target && source) amountInput.max = String(Math.min(getRequisitionOutstandingReimbursement(target), getRequisitionFundsAvailable(source)));
+      if (group) {
+        const breakdown = group.requisitions.map(x => `${x.req.cashId}: ${cashMoney(x.outstanding)}`).join(' · ');
+        outstandingEl.textContent = `Department outstanding: ${cashMoney(group.outstanding)}. Outstanding requisitions: ${breakdown}. Reimbursement will restore the oldest outstanding requisitions first.`;
+      } else outstandingEl.textContent = 'Select the department whose allocation was temporarily used.';
+      if (source) sourceEl.textContent = `Selected source: ${cashReqLabel(source)}. Unpaid amount available: ${cashMoney(getRequisitionFundsAvailable(source))}`;
+      else sourceEl.textContent = 'Select a new approved requisition that has not yet been paid out.';
+      if (group && source) amountInput.max = String(Math.min(group.outstanding, getRequisitionFundsAvailable(source)));
       else amountInput.removeAttribute('max');
     }
     function closeCashReimburseModal() { document.getElementById('cash-reimburse-modal').classList.remove('show'); }
     document.getElementById('cash-reimburse-form').addEventListener('submit', async function(e) {
       e.preventDefault();
-      const target = getRequisitionByCashId(document.getElementById('cash-reimburse-target').value);
+      const department = document.getElementById('cash-reimburse-target').value;
+      const group = getOutstandingReimbursementDepartments().find(g => g.department === department);
       const source = getRequisitionByCashId(document.getElementById('cash-reimburse-source').value);
       const amount = Number(document.getElementById('cash-reimburse-amount').value);
-      if (!target || !source || target.cashId === source.cashId) { await showAppMessage('Select two different approved requisitions.', 'Select Requisitions'); return; }
-      const outstanding = getRequisitionOutstandingReimbursement(target);
+      if (!group || !source || source.cashStatus !== 'APPROVED') { await showAppMessage('Select a department awaiting reimbursement and a new approved unpaid requisition.', 'Select Reimbursement Details'); return; }
+      if (group.requisitions.some(x => x.req.cashId === source.cashId)) { await showAppMessage('The reimbursement source cannot be one of the requisitions being reimbursed.', 'Invalid Requisition'); return; }
+      const outstanding = group.outstanding;
       const available = getRequisitionFundsAvailable(source);
-      if (!Number.isFinite(amount) || amount <= 0 || amount > outstanding + 0.000001 || amount > available + 0.000001) { await showAppMessage(`The amount cannot exceed the outstanding reimbursement (${cashMoney(outstanding)}) or the new requisition's available funds (${cashMoney(available)}).`, 'Invalid Reimbursement'); return; }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > outstanding + 0.000001 || amount > available + 0.000001) { await showAppMessage(`The amount cannot exceed this department's outstanding amount (${cashMoney(outstanding)}) or the new requisition's unpaid amount (${cashMoney(available)}).`, 'Invalid Reimbursement'); return; }
       const date = document.getElementById('cash-reimburse-date').value;
       if (!date) { await showAppMessage('Enter the reimbursement date.', 'Missing Date'); return; }
-      const tx = {id:'CASH-TRANSFER-'+Date.now(),type:'TRANSFER',date,amount,reference:document.getElementById('cash-reimburse-reference').value.trim() || 'REIMBURSEMENT',description:`Reimbursement of funds used from ${target.cashId} using funds from ${source.cashId}${document.getElementById('cash-reimburse-notes').value.trim() ? ' — '+document.getElementById('cash-reimburse-notes').value.trim() : ''}`,fromRequisitionId:source.cashId,toRequisitionId:target.cashId,createdAt:new Date().toISOString()};
-      const confirmed = await showAppConfirm(`Transfer ${cashMoney(amount)} from ${source.cashId} to restore ${target.cashId}? This changes requisition allocations only; it does not change office cash or total paid out.`, 'Confirm Reimbursement');
+
+      // Allocate the reimbursement across this department's outstanding requisitions, oldest entries first.
+      let remaining = amount;
+      const transfers = [];
+      const orderedTargets = [...group.requisitions].sort((a,b) => String(a.req.date || a.req.createdAt || '').localeCompare(String(b.req.date || b.req.createdAt || '')));
+      orderedTargets.forEach(({req}) => {
+        if (remaining <= 0.000001) return;
+        const due = getRequisitionOutstandingReimbursement(req);
+        const portion = Math.min(due, remaining);
+        if (portion > 0) {
+          transfers.push({id:'CASH-TRANSFER-'+Date.now()+'-'+transfers.length,type:'TRANSFER',date,amount:portion,reference:document.getElementById('cash-reimburse-reference').value.trim() || 'REIMBURSEMENT',description:`Reimbursement to ${department} (${req.cashId}) using new unpaid requisition ${source.cashId}${document.getElementById('cash-reimburse-notes').value.trim() ? ' — '+document.getElementById('cash-reimburse-notes').value.trim() : ''}`,fromRequisitionId:source.cashId,toRequisitionId:req.cashId,reimbursementDepartment:department,createdAt:new Date().toISOString()});
+          remaining -= portion;
+        }
+      });
+      if (remaining > 0.000001) { await showAppMessage('The department outstanding balance changed. Please reopen the form and try again.', 'Recheck Reimbursement'); return; }
+      const confirmed = await showAppConfirm(`Reimburse ${department} by ${cashMoney(amount)} using ${source.cashId}? The amount will be allocated to the department's oldest outstanding requisitions first. Office cash and total paid out will not change again.`, 'Confirm Department Reimbursement');
       if (!confirmed) return;
-      cashTransactions.push(tx); if (!saveCashTransactions()) { cashTransactions.pop(); return; }
+      cashTransactions.push(...transfers);
+      if (!saveCashTransactions()) { cashTransactions.splice(-transfers.length, transfers.length); return; }
       closeCashReimburseModal(); renderCashRegister();
-      showAppMessage(`${cashMoney(amount)} has been allocated back to ${target.cashId}.`, 'Reimbursement Recorded');
+      showAppMessage(`${cashMoney(amount)} has been allocated back to ${department}.`, 'Reimbursement Recorded');
     });
 
     function openCashPayoutModal() {
