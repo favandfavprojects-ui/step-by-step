@@ -2208,6 +2208,7 @@
       <div class="brand">Admin Portal</div>
       <nav>
         <button type="button" class="nav-btn" onclick="openDashboard('admin')">Dashboard</button>
+        <button type="button" class="nav-btn" onclick="openSection('admin', 'Cash', this)">Cash</button>
         <button class="nav-btn active" onclick="openSection('admin', 'Payroll', this)">Payroll</button>
 
         <!-- Portal Dropdown (Placed between Payroll and Requisition) -->
@@ -2237,6 +2238,38 @@
     </header>
 
     <main>
+      <!-- Admin Cash Office Register -->
+      <div class="excel-wrapper" id="admin-cash-sheet">
+        <div class="excel-toolbar" style="align-items:center;gap:12px;flex-wrap:wrap">
+          <div class="toolbar-left" style="gap:12px;flex-wrap:wrap">
+            <span class="sheet-meta" id="cash-req-count">0 Requisitions Awaiting Cash</span>
+            <span class="sheet-hint">Red = awaiting cash decision · Green = cash received · Grey = rejected</span>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn-register-new" onclick="openCashPayoutModal()">+ Record Cash Payout</button>
+            <button type="button" class="btn-export-excel" onclick="downloadCashExcel()">Download Cash Excel</button>
+          </div>
+        </div>
+        <div class="excel-banner">GRACE MINISTRIES MISSION, EXPLOITS CENTRE</div>
+        <div class="excel-subbanner">Office Cashbook &amp; Requisition Cash Control</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:14px;background:#f8fafc;border-bottom:1px solid #e2e8f0">
+          <div style="background:#fff;border:1px solid #dbe3ec;border-radius:9px;padding:12px"><div style="font-size:.76rem;color:#64748b;font-weight:700">CASH IN OFFICE</div><div id="cash-balance" style="font-size:1.35rem;font-weight:800;color:#166534">K0.00</div></div>
+          <div style="background:#fff;border:1px solid #dbe3ec;border-radius:9px;padding:12px"><div style="font-size:.76rem;color:#64748b;font-weight:700">TOTAL CASH RECEIVED</div><div id="cash-total-received" style="font-size:1.15rem;font-weight:800">K0.00</div></div>
+          <div style="background:#fff;border:1px solid #dbe3ec;border-radius:9px;padding:12px"><div style="font-size:.76rem;color:#64748b;font-weight:700">TOTAL CASH PAID OUT</div><div id="cash-total-paid" style="font-size:1.15rem;font-weight:800">K0.00</div></div>
+          <div style="background:#fff;border:1px solid #dbe3ec;border-radius:9px;padding:12px"><div style="font-size:.76rem;color:#64748b;font-weight:700">AWAITING CASH</div><div id="cash-pending-total" style="font-size:1.15rem;font-weight:800;color:#b91c1c">K0.00</div></div>
+        </div>
+        <div class="excel-subbanner">Requisitions — Cash Received / Approval Register</div>
+        <div class="table-scroll"><table class="excel-table" id="cash-requisition-table">
+          <thead><tr><th>#</th><th>Requisition Date</th><th>Department</th><th>Requested By</th><th>Purpose / Items</th><th class="num">Amount</th><th>Cash Status</th><th>Decision Date</th><th>Action</th></tr></thead>
+          <tbody id="cash-requisition-body"></tbody>
+        </table></div>
+        <div class="excel-subbanner">Cash Transactions — Receipts &amp; Payouts</div>
+        <div class="table-scroll"><table class="excel-table" id="cash-transactions-table">
+          <thead><tr><th>#</th><th>Date</th><th>Type</th><th>Reference</th><th>Description / Payee</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Balance After</th><th>Receipt</th></tr></thead>
+          <tbody id="cash-transactions-body"></tbody>
+        </table></div>
+      </div>
+
       <!-- Admin Payroll Full-Screen Excel Sheet (Default active in Admin) -->
       <div class="excel-wrapper active-sheet" id="admin-payroll-sheet">
         <div class="excel-toolbar">
@@ -3334,6 +3367,24 @@
         </div>
       </div>
       <div class="modal-footer"><button type="button" class="btn-cancel" onclick="closeViewSecretariatModal()">Close</button></div>
+    </div>
+  </div>
+
+  <!-- Cash Payout Entry Modal -->
+  <div class="modal-overlay" id="cash-payout-modal">
+    <div class="modal-card" style="max-width:620px;width:94%">
+      <div class="modal-header"><h4>Record Cash Payout</h4><button type="button" class="modal-close" onclick="closeCashPayoutModal()">&times;</button></div>
+      <form id="cash-payout-form" style="padding:18px">
+        <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+          <div><label for="cash-payout-date">Payment Date</label><input id="cash-payout-date" type="date" required></div>
+          <div><label for="cash-payout-amount">Amount (ZMW)</label><input id="cash-payout-amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
+          <div><label for="cash-payout-payee">Paid To / Recipient</label><input id="cash-payout-payee" type="text" required maxlength="120" placeholder="Name of recipient"></div>
+          <div><label for="cash-payout-reference">Reference / Voucher No. (optional)</label><input id="cash-payout-reference" type="text" maxlength="60" placeholder="e.g. PV-001"></div>
+        </div>
+        <div style="margin-top:12px"><label for="cash-payout-purpose">Purpose / Description</label><textarea id="cash-payout-purpose" rows="3" required maxlength="500" placeholder="Explain what the cash is being paid for"></textarea></div>
+        <p id="cash-payout-balance-note" style="font-weight:700;color:#166534;margin:12px 0">Available cash: K0.00</p>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button type="button" class="btn-cancel" onclick="closeCashPayoutModal()">Cancel</button><button type="submit" class="btn-save">Save Payout &amp; Generate Receipt</button></div>
+      </form>
     </div>
   </div>
 
@@ -5323,6 +5374,7 @@
         : [];
 
       const newReq = {
+        cashId: 'REQ-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
         date: SYSTEM_TODAY_STR,
         department,
         requestedBy,
@@ -6781,6 +6833,7 @@
       if (btnElement) btnElement.classList.add('active');
 
       if (portal === 'admin') {
+        const cashSheet = document.getElementById('admin-cash-sheet');
         const payrollSheet = document.getElementById('admin-payroll-sheet');
         const requisitionSheet = document.getElementById('admin-requisition-sheet');
         const secretariateSheet = document.getElementById('admin-secretariate-sheet');
@@ -6789,6 +6842,7 @@
         const churchRegSheet = document.getElementById('admin-church-register-sheet');
         const defaultBox = document.getElementById('admin-default-box');
 
+        if (cashSheet) cashSheet.classList.remove('active-sheet');
         if (payrollSheet) payrollSheet.classList.remove('active-sheet');
         if (requisitionSheet) requisitionSheet.classList.remove('active-sheet');
         if (secretariateSheet) secretariateSheet.classList.remove('active-sheet');
@@ -6797,7 +6851,10 @@
         if (churchRegSheet) churchRegSheet.classList.remove('active-sheet');
         if (defaultBox) defaultBox.style.display = 'none';
 
-        if (sectionName === 'Payroll' && payrollSheet) {
+        if (sectionName === 'Cash' && cashSheet) {
+          cashSheet.classList.add('active-sheet');
+          renderCashRegister();
+        } else if (sectionName === 'Payroll' && payrollSheet) {
           payrollSheet.classList.add('active-sheet');
           onPayrollMonthChange();
         } else if (sectionName === 'Requisition' && requisitionSheet) {
@@ -7045,6 +7102,124 @@
       closeTechSettings();
     }
 
+    /* ================================================================
+       ADMIN CASHBOOK — requisition receipts and controlled payouts
+       Cash balance is calculated from approved requisition receipts less payouts.
+       ================================================================ */
+    const CASH_STORAGE_KEY = 'gec_cash_transactions_v1';
+    let cashTransactions = (() => { try { const v = JSON.parse(localStorage.getItem(CASH_STORAGE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } })();
+    function saveCashTransactions() {
+      try { localStorage.setItem(CASH_STORAGE_KEY, JSON.stringify(cashTransactions)); return true; }
+      catch (err) { showAppMessage('Could not save the cash transaction. Check available browser storage.', 'Save Error'); return false; }
+    }
+    function cashMoney(value) { return 'K' + (Number(value) || 0).toLocaleString('en-ZM', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+    function getCashBalance() {
+      return cashTransactions.reduce((sum, tx) => sum + (tx.type === 'RECEIPT' ? Number(tx.amount || 0) : tx.type === 'PAYOUT' ? -Number(tx.amount || 0) : 0), 0);
+    }
+    function getCashTotals() {
+      return cashTransactions.reduce((out, tx) => { if (tx.type === 'RECEIPT') out.received += Number(tx.amount)||0; if (tx.type === 'PAYOUT') out.paid += Number(tx.amount)||0; return out; }, {received:0,paid:0});
+    }
+    function cashRequisitionPurpose(req) {
+      const names = Array.isArray(req.items) ? req.items.map(x => x.item).filter(Boolean) : [];
+      return names.length ? names.join(', ') : (req.notes || 'Department requisition');
+    }
+    function renderCashRegister() {
+      const body = document.getElementById('cash-requisition-body');
+      const txBody = document.getElementById('cash-transactions-body');
+      if (!body || !txBody) return;
+      let changedIds = false;
+      requisitions.forEach((req, i) => { if (!req.cashId) { req.cashId = 'LEGACY-REQ-' + (i + 1) + '-' + Date.now().toString(36); changedIds = true; } });
+      if (changedIds) saveRequisitions();
+      const pending = requisitions.filter(r => !r.cashStatus || r.cashStatus === 'PENDING');
+      const pendingTotal = pending.reduce((sum, r) => sum + (Number(r.grandTotal)||0), 0);
+      const totals = getCashTotals();
+      const balance = getCashBalance();
+      document.getElementById('cash-balance').textContent = cashMoney(balance);
+      document.getElementById('cash-total-received').textContent = cashMoney(totals.received);
+      document.getElementById('cash-total-paid').textContent = cashMoney(totals.paid);
+      document.getElementById('cash-pending-total').textContent = cashMoney(pendingTotal);
+      document.getElementById('cash-req-count').textContent = `${pending.length} Requisition${pending.length===1?'':'s'} Awaiting Cash`;
+      body.innerHTML = '';
+      if (!requisitions.length) body.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b">No requisitions have been submitted yet.</td></tr>';
+      requisitions.forEach((req, i) => {
+        const status = req.cashStatus || 'PENDING';
+        const row = document.createElement('tr');
+        row.style.background = status === 'APPROVED' ? '#dcfce7' : status === 'REJECTED' ? '#f1f5f9' : '#fee2e2';
+        const statusText = status === 'APPROVED' ? 'CASH RECEIVED' : status === 'REJECTED' ? 'REJECTED' : 'AWAITING CASH';
+        const actions = status === 'PENDING' ? `<button type="button" class="btn-save" data-cash-approve="${i}" style="padding:6px 10px;margin:2px">Approve</button><button type="button" class="btn-cancel" data-cash-reject="${i}" style="padding:6px 10px;margin:2px">Reject</button>` : status === 'APPROVED' ? '<span style="font-weight:700;color:#166534">Added to cash</span>' : '<span style="font-weight:700;color:#64748b">Decision recorded</span>';
+        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(req.date || '-')}</td><td>${escapeHtml(req.department || '-')}</td><td>${escapeHtml(req.requestedBy || '-')}</td><td>${escapeHtml(cashRequisitionPurpose(req))}</td><td class="num">${cashMoney(req.grandTotal)}</td><td><b>${statusText}</b></td><td>${escapeHtml(req.cashDecisionDate || '-')}</td><td>${actions}</td>`;
+        body.appendChild(row);
+      });
+      body.querySelectorAll('[data-cash-approve]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); approveRequisitionCash(Number(btn.dataset.cashApprove)); }));
+      body.querySelectorAll('[data-cash-reject]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); rejectRequisitionCash(Number(btn.dataset.cashReject)); }));
+      txBody.innerHTML = '';
+      let running = 0;
+      const sorted = cashTransactions.slice().sort((a,b) => String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+      sorted.forEach((tx, i) => {
+        if (tx.type === 'RECEIPT') running += Number(tx.amount)||0;
+        if (tx.type === 'PAYOUT') running -= Number(tx.amount)||0;
+        const row = document.createElement('tr');
+        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td>${tx.type==='PAYOUT'?`<button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">Print Receipt</button>`:'—'}</td>`;
+        txBody.appendChild(row);
+      });
+      if (!sorted.length) txBody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b">No cash transactions recorded yet.</td></tr>';
+      txBody.querySelectorAll('[data-cash-receipt]').forEach(btn => btn.addEventListener('click', () => printCashPayoutReceipt(btn.dataset.cashReceipt)));
+    }
+    async function approveRequisitionCash(index) {
+      const req = requisitions[index]; if (!req || req.cashStatus === 'APPROVED') return;
+      if (req.cashStatus === 'REJECTED') { await showAppMessage('This requisition has already been rejected. Re-open it in the requisition register before recording cash.', 'Already Rejected'); return; }
+      const amount = Number(req.grandTotal)||0;
+      if (amount <= 0) { await showAppMessage('This requisition has no valid amount to receive.', 'Invalid Amount'); return; }
+      const confirmed = await showAppConfirm(`Confirm that you have physically received ${cashMoney(amount)} for ${req.department || 'this requisition'}? This will add the amount to office cash.`, 'Confirm Cash Received');
+      if (!confirmed) return;
+      const tx = {id:'CASH-IN-'+Date.now(),type:'RECEIPT',date:SYSTEM_TODAY_STR,createdAt:new Date().toISOString(),amount,reference:req.cashId || `REQ-${index+1}`,description:`Requisition cash received — ${req.department || ''} — ${req.requestedBy || ''}`,requisitionId:req.cashId};
+      cashTransactions.push(tx);
+      req.cashStatus = 'APPROVED'; req.cashDecisionDate = SYSTEM_TODAY_STR; req.cashTransactionId = tx.id;
+      if (!saveCashTransactions()) { cashTransactions.pop(); req.cashStatus='PENDING'; req.cashDecisionDate=''; req.cashTransactionId=''; return; }
+      saveRequisitions(); renderCashRegister(); renderRequisitionTables();
+    }
+    async function rejectRequisitionCash(index) {
+      const req = requisitions[index]; if (!req || req.cashStatus === 'APPROVED') return;
+      const confirmed = await showAppConfirm(`Reject cash receipt for ${req.department || 'this requisition'} (${cashMoney(req.grandTotal)})? No money will be added to office cash.`, 'Reject Requisition Cash');
+      if (!confirmed) return;
+      req.cashStatus = 'REJECTED'; req.cashDecisionDate = SYSTEM_TODAY_STR; saveRequisitions(); renderCashRegister(); renderRequisitionTables();
+    }
+    function openCashPayoutModal() {
+      const form = document.getElementById('cash-payout-form'); form.reset();
+      document.getElementById('cash-payout-date').value = SYSTEM_TODAY_STR;
+      document.getElementById('cash-payout-balance-note').textContent = 'Available cash: ' + cashMoney(getCashBalance());
+      document.getElementById('cash-payout-modal').classList.add('show');
+    }
+    function closeCashPayoutModal() { document.getElementById('cash-payout-modal').classList.remove('show'); }
+    document.getElementById('cash-payout-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const amount = Number(document.getElementById('cash-payout-amount').value);
+      const balance = getCashBalance();
+      if (!Number.isFinite(amount) || amount <= 0) { await showAppMessage('Enter a valid payout amount greater than zero.', 'Invalid Amount'); return; }
+      if (amount > balance + 0.000001) { await showAppMessage(`Insufficient office cash. Available balance is ${cashMoney(balance)}.`, 'Insufficient Cash'); return; }
+      const tx = {id:'CASH-OUT-'+Date.now(),type:'PAYOUT',date:document.getElementById('cash-payout-date').value,payee:document.getElementById('cash-payout-payee').value.trim(),reference:document.getElementById('cash-payout-reference').value.trim(),description:document.getElementById('cash-payout-purpose').value.trim(),amount,createdAt:new Date().toISOString()};
+      if (!tx.date || !tx.payee || !tx.description) { await showAppMessage('Complete the payment date, recipient and purpose.', 'Missing Details'); return; }
+      const confirmed = await showAppConfirm(`Confirm payout of ${cashMoney(amount)} to ${tx.payee} for: ${tx.description}? The amount will be deducted from office cash.`, 'Confirm Cash Payout');
+      if (!confirmed) return;
+      cashTransactions.push(tx);
+      if (!saveCashTransactions()) { cashTransactions.pop(); return; }
+      closeCashPayoutModal(); renderCashRegister(); printCashPayoutReceipt(tx.id);
+    });
+    function printCashPayoutReceipt(id) {
+      const tx = cashTransactions.find(x => x.id === id && x.type === 'PAYOUT'); if (!tx) return;
+      const receiptNo = tx.reference || tx.id;
+      const win = window.open('', '_blank'); if (!win) { showAppMessage('Please allow pop-ups to print the payout receipt.', 'Pop-up Blocked'); return; }
+      win.document.write(`<!DOCTYPE html><html><head><title>Cash Payout Receipt</title><style>body{font:14px Arial,sans-serif;color:#111827;padding:28px;max-width:720px;margin:auto}.head{text-align:center;border-bottom:2px solid #111827;padding-bottom:14px}.head h2{margin:0 0 6px}.sub{color:#475569}.box{border:1px solid #cbd5e1;padding:18px;margin-top:20px}.line{display:flex;justify-content:space-between;gap:18px;padding:10px 0;border-bottom:1px solid #e2e8f0}.amount{font-size:22px;font-weight:bold}.sign{display:flex;justify-content:space-between;margin-top:65px;gap:30px}.sign div{width:45%;border-top:1px solid #111;padding-top:8px}@media print{button{display:none}}</style></head><body><div class="head"><h2>GRACE MINISTRIES MISSION</h2><div>EXPLOITS CENTRE</div><h3>CASH PAYOUT RECEIPT</h3><div class="sub">Office Cashbook</div></div><div class="box"><div class="line"><b>Receipt / Voucher No.</b><span>${escapeHtml(receiptNo)}</span></div><div class="line"><b>Date</b><span>${escapeHtml(tx.date)}</span></div><div class="line"><b>Paid To</b><span>${escapeHtml(tx.payee)}</span></div><div class="line"><b>Purpose</b><span>${escapeHtml(tx.description)}</span></div><div class="line"><b>Amount Paid</b><span class="amount">${cashMoney(tx.amount)}</span></div></div><div class="sign"><div>Prepared / Paid By</div><div>Received By / Signature</div></div><div class="sign"><div>Authorised By</div><div>Date</div></div><p style="text-align:center;color:#64748b;margin-top:35px">Computer-generated cash payout receipt</p><script>window.onload=()=>window.print()<\/script></body></html>`);
+      win.document.close();
+    }
+    function downloadCashExcel() {
+      const rows = [['Date','Type','Reference','Department / Payee','Description','Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)']];
+      let balance = 0;
+      cashTransactions.slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).forEach(tx=>{ const incoming=tx.type==='RECEIPT'?Number(tx.amount)||0:0; const outgoing=tx.type==='PAYOUT'?Number(tx.amount)||0:0; balance+=incoming-outgoing; rows.push([tx.date||'',tx.type,tx.reference||tx.id||'',tx.payee||'',tx.description||'',incoming,outgoing,balance]); });
+      const csv = rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+      const blob = new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='Office_Cashbook.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
     // Initialize tables on page load
     const initialMonthInput = document.getElementById('payroll-month');
     if (initialMonthInput) {
@@ -7055,6 +7230,7 @@
     renderEmployeeTable();
     renderAdminRegisterTable();
     renderRequisitionTables();
+    renderCashRegister();
     renderSecretariatTable();
     renderPastorsDirectoryTables();
     renderChurchMembersTables();
@@ -7073,6 +7249,7 @@
         'gec_church_members_v1',
         'gec_secretariat_v1',
         'gec_requisitions_v2',
+        'gec_cash_transactions_v1',
         'gec_employees_v2',
         'gec_department_ministry_reports_v1',
         'gec_church_calendar_events_v1',
@@ -7211,6 +7388,9 @@
             renderSecretariatTable();
           } else if (key === 'gec_requisitions_v2' && typeof renderRequisitionTables === 'function') {
             renderRequisitionTables();
+            if (typeof renderCashRegister === 'function') renderCashRegister();
+          } else if (key === 'gec_cash_transactions_v1' && typeof renderCashRegister === 'function') {
+            renderCashRegister();
           } else if (key === 'gec_employees_v2') {
             if (typeof renderEmployeeTable === 'function') renderEmployeeTable();
             if (typeof renderPayrollTable === 'function') renderPayrollTable();
@@ -7256,6 +7436,7 @@
             if (key === 'gec_church_members_v1') churchMembers = incomingRecords;
             if (key === 'gec_secretariat_v1') secretariatRecords = incomingRecords;
             if (key === 'gec_requisitions_v2') requisitions = incomingRecords;
+            if (key === 'gec_cash_transactions_v1') cashTransactions = incomingRecords;
             if (key === 'gec_employees_v2') employees = incomingRecords;
             if (key === 'gec_department_ministry_reports_v1' && typeof window.refreshMinistryReports === 'function') {
               window.refreshMinistryReports();
