@@ -3388,6 +3388,18 @@
     </div>
   </div>
 
+  <!-- Cash Transaction Receipt Viewer -->
+  <div class="modal-overlay" id="cash-transaction-receipt-modal">
+    <div class="modal-card" style="max-width:680px;width:94%">
+      <div class="modal-header"><h4 id="cash-receipt-modal-title">Cash Transaction Receipt</h4><button type="button" class="modal-close" onclick="closeCashTransactionReceipt()">&times;</button></div>
+      <div id="cash-transaction-receipt-content" style="padding:22px"></div>
+      <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px">
+        <button type="button" class="btn-cancel" onclick="closeCashTransactionReceipt()">Close</button>
+        <button type="button" class="btn-save" id="cash-download-receipt-btn" onclick="downloadSelectedCashReceipt()">Download Receipt</button>
+      </div>
+    </div>
+  </div>
+
   <!-- New Requisition Modal (Admin) -->
   <div class="modal-overlay" id="new-requisition-modal">
     <div class="modal-card req-modal-card">
@@ -7159,11 +7171,15 @@
         if (tx.type === 'RECEIPT') running += Number(tx.amount)||0;
         if (tx.type === 'PAYOUT') running -= Number(tx.amount)||0;
         const row = document.createElement('tr');
-        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td>${tx.type==='PAYOUT'?`<button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">Print Receipt</button>`:'—'}</td>`;
+        row.style.cursor = 'pointer';
+        row.title = 'Click to open transaction receipt';
+        row.dataset.cashTransaction = tx.id;
+        row.innerHTML = `<td>${i+1}</td><td>${escapeHtml(tx.date || '-')}</td><td><b>${tx.type === 'RECEIPT' ? 'CASH RECEIVED' : 'CASH PAYOUT'}</b></td><td>${escapeHtml(tx.reference || tx.id || '-')}</td><td>${escapeHtml(tx.description || tx.payee || '-')}</td><td class="num">${tx.type==='RECEIPT'?cashMoney(tx.amount):'—'}</td><td class="num">${tx.type==='PAYOUT'?cashMoney(tx.amount):'—'}</td><td class="num">${cashMoney(running)}</td><td><button type="button" class="btn-month-nav" data-cash-receipt="${escapeHtml(tx.id)}">View Receipt</button></td>`;
+        row.addEventListener('click', () => openCashTransactionReceipt(tx.id));
         txBody.appendChild(row);
       });
       if (!sorted.length) txBody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:18px;color:#64748b">No cash transactions recorded yet.</td></tr>';
-      txBody.querySelectorAll('[data-cash-receipt]').forEach(btn => btn.addEventListener('click', () => printCashPayoutReceipt(btn.dataset.cashReceipt)));
+      txBody.querySelectorAll('[data-cash-receipt]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); openCashTransactionReceipt(btn.dataset.cashReceipt); }));
     }
     async function approveRequisitionCash(index) {
       const req = requisitions[index]; if (!req || req.cashStatus === 'APPROVED') return;
@@ -7205,11 +7221,58 @@
       if (!saveCashTransactions()) { cashTransactions.pop(); return; }
       closeCashPayoutModal(); renderCashRegister(); printCashPayoutReceipt(tx.id);
     });
-    function printCashPayoutReceipt(id) {
-      const tx = cashTransactions.find(x => x.id === id && x.type === 'PAYOUT'); if (!tx) return;
-      const receiptNo = tx.reference || tx.id;
-      const win = window.open('', '_blank'); if (!win) { showAppMessage('Please allow pop-ups to print the payout receipt.', 'Pop-up Blocked'); return; }
-      win.document.write(`<!DOCTYPE html><html><head><title>Cash Payout Receipt</title><style>body{font:14px Arial,sans-serif;color:#111827;padding:28px;max-width:720px;margin:auto}.head{text-align:center;border-bottom:2px solid #111827;padding-bottom:14px}.head h2{margin:0 0 6px}.sub{color:#475569}.box{border:1px solid #cbd5e1;padding:18px;margin-top:20px}.line{display:flex;justify-content:space-between;gap:18px;padding:10px 0;border-bottom:1px solid #e2e8f0}.amount{font-size:22px;font-weight:bold}.sign{display:flex;justify-content:space-between;margin-top:65px;gap:30px}.sign div{width:45%;border-top:1px solid #111;padding-top:8px}@media print{button{display:none}}</style></head><body><div class="head"><h2>GRACE MINISTRIES MISSION</h2><div>EXPLOITS CENTRE</div><h3>CASH PAYOUT RECEIPT</h3><div class="sub">Office Cashbook</div></div><div class="box"><div class="line"><b>Receipt / Voucher No.</b><span>${escapeHtml(receiptNo)}</span></div><div class="line"><b>Date</b><span>${escapeHtml(tx.date)}</span></div><div class="line"><b>Paid To</b><span>${escapeHtml(tx.payee)}</span></div><div class="line"><b>Purpose</b><span>${escapeHtml(tx.description)}</span></div><div class="line"><b>Amount Paid</b><span class="amount">${cashMoney(tx.amount)}</span></div></div><div class="sign"><div>Prepared / Paid By</div><div>Received By / Signature</div></div><div class="sign"><div>Authorised By</div><div>Date</div></div><p style="text-align:center;color:#64748b;margin-top:35px">Computer-generated cash payout receipt</p><script>window.onload=()=>window.print()<\/script></body></html>`);
+    let selectedCashReceiptId = null;
+    function getCashTransactionDetails(tx) {
+      const req = tx && tx.type === 'RECEIPT' ? requisitions.find(r => r.cashId === tx.requisitionId) : null;
+      return {
+        title: tx.type === 'RECEIPT' ? 'CASH RECEIPT' : 'CASH PAYOUT RECEIPT',
+        number: tx.reference || tx.id || '-',
+        date: tx.date || '-',
+        partyLabel: tx.type === 'RECEIPT' ? 'Received From / Department' : 'Paid To',
+        party: tx.type === 'RECEIPT' ? (req ? `${req.department || 'Department'} — ${req.requestedBy || 'Requester'}` : (tx.description || 'Requisition')) : (tx.payee || '-'),
+        purpose: tx.type === 'RECEIPT' ? (req ? cashRequisitionPurpose(req) : (tx.description || 'Requisition cash received')) : (tx.description || '-'),
+        amountLabel: tx.type === 'RECEIPT' ? 'Amount Received' : 'Amount Paid'
+      };
+    }
+    function openCashTransactionReceipt(id) {
+      const tx = cashTransactions.find(x => x.id === id); if (!tx) return;
+      selectedCashReceiptId = id;
+      const d = getCashTransactionDetails(tx);
+      document.getElementById('cash-receipt-modal-title').textContent = d.title;
+      document.getElementById('cash-transaction-receipt-content').innerHTML = `
+        <div style="text-align:center;border-bottom:2px solid #1e293b;padding-bottom:14px;margin-bottom:16px">
+          <div style="font-size:1.1rem;font-weight:800">GRACE MINISTRIES MISSION</div>
+          <div style="font-weight:700;letter-spacing:.06em">EXPLOITS CENTRE</div>
+          <div style="font-size:1.15rem;font-weight:800;margin-top:12px">${d.title}</div>
+          <div style="color:#64748b;font-size:.85rem">OFFICE CASHBOOK</div>
+        </div>
+        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:16px">
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e2e8f0"><b>Receipt / Voucher No.</b><span>${escapeHtml(d.number)}</span></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e2e8f0"><b>Date</b><span>${escapeHtml(d.date)}</span></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e2e8f0"><b>${escapeHtml(d.partyLabel)}</b><span style="text-align:right">${escapeHtml(d.party)}</span></div>
+          <div style="padding:12px 0;border-bottom:1px solid #e2e8f0"><b>Purpose / Description</b><div style="margin-top:6px">${escapeHtml(d.purpose)}</div></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:14px 0 4px"><b>${d.amountLabel}</b><strong style="font-size:1.35rem;color:#166534">${cashMoney(tx.amount)}</strong></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:48px"><div style="border-top:1px solid #111827;padding-top:8px">Prepared / Received By</div><div style="border-top:1px solid #111827;padding-top:8px">Authorised By</div></div>
+        <div style="text-align:center;color:#64748b;font-size:.78rem;margin-top:22px">Click Download Receipt to save or print this transaction receipt.</div>`;
+      document.getElementById('cash-transaction-receipt-modal').classList.add('show');
+    }
+    function closeCashTransactionReceipt() {
+      document.getElementById('cash-transaction-receipt-modal').classList.remove('show');
+      selectedCashReceiptId = null;
+    }
+    function downloadSelectedCashReceipt() {
+      if (selectedCashReceiptId) printCashTransactionReceipt(selectedCashReceiptId);
+    }
+    function printCashPayoutReceipt(id) { openCashTransactionReceipt(id); }
+    function printCashTransactionReceipt(id) {
+      const tx = cashTransactions.find(x => x.id === id); if (!tx) return;
+      const d = getCashTransactionDetails(tx);
+      const win = window.open('', '_blank');
+      if (!win) { showAppMessage('Please allow pop-ups to download or print the receipt.', 'Pop-up Blocked'); return; }
+      win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(d.title)} - ${escapeHtml(d.number)}</title><style>
+        body{font:14px Arial,sans-serif;color:#111827;padding:30px;max-width:760px;margin:auto}.head{text-align:center;border-bottom:2px solid #111827;padding-bottom:14px}.head h2{margin:0 0 6px}.sub{color:#475569}.box{border:1px solid #cbd5e1;padding:18px;margin-top:22px}.line{display:flex;justify-content:space-between;gap:18px;padding:11px 0;border-bottom:1px solid #e2e8f0}.amount{font-size:23px;font-weight:bold;color:#166534}.sign{display:flex;justify-content:space-between;margin-top:65px;gap:30px}.sign div{width:45%;border-top:1px solid #111;padding-top:8px}.actions{text-align:center;margin:22px 0}.actions button{background:#166534;color:white;border:0;padding:11px 20px;border-radius:6px;font-weight:bold;cursor:pointer}@media print{.actions{display:none}body{padding:0}}
+        </style></head><body><div class="head"><h2>GRACE MINISTRIES MISSION</h2><div>EXPLOITS CENTRE</div><h3>${escapeHtml(d.title)}</h3><div class="sub">Office Cashbook</div></div><div class="box"><div class="line"><b>Receipt / Voucher No.</b><span>${escapeHtml(d.number)}</span></div><div class="line"><b>Date</b><span>${escapeHtml(d.date)}</span></div><div class="line"><b>${escapeHtml(d.partyLabel)}</b><span>${escapeHtml(d.party)}</span></div><div class="line"><b>Purpose / Description</b><span>${escapeHtml(d.purpose)}</span></div><div class="line"><b>${d.amountLabel}</b><span class="amount">${cashMoney(tx.amount)}</span></div></div><div class="sign"><div>Prepared / Received By</div><div>Authorised By</div></div><div class="sign"><div>Signature</div><div>Date</div></div><div class="actions"><button onclick="window.print()">Download / Save as PDF</button></div><p style="text-align:center;color:#64748b;margin-top:30px">Computer-generated cashbook receipt</p></body></html>`);
       win.document.close();
     }
     function downloadCashExcel() {
