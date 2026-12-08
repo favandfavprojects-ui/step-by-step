@@ -3539,7 +3539,11 @@
             </div>
             <div class="form-group">
               <label for="emp-contract-start">Start of Contract</label>
-              <input type="date" id="emp-contract-start" onchange="updateLiveCalculation()" required>
+              <input type="date" id="emp-contract-start" onchange="updateLiveCalculation()">
+              <label class="checkbox-label" style="margin-top:0.55rem;">
+                <input type="checkbox" id="chk-no-contract" onchange="toggleNoContract()">
+                N/A – Employee is not on a contract
+              </label>
               <div class="contract-auto-note">End of Contract (24 mos): <span id="prev-contract-end">-</span></div>
             </div>
             <div class="form-group full">
@@ -3564,6 +3568,10 @@
               <label class="checkbox-label">
                 <input type="checkbox" id="chk-housing" onchange="updateLiveCalculation()">
                 Housing (30% of Basic)
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="chk-gratuity" onchange="updateLiveCalculation()">
+                Gratuity (25% of Basic × 24 Months)
               </label>
             </div>
           </div>
@@ -5551,9 +5559,10 @@
     function calculateGratuityMetrics(emp) {
       const basic = Number(emp.basic) || 0;
       const monthlyGratuity = basic * 0.25;
-      const totalGratuity = monthlyGratuity * 24;
+      const eligibleForGratuity = emp.hasGratuity !== false;
+      const totalGratuity = eligibleForGratuity ? monthlyGratuity * 24 : 0;
 
-      if (!emp.contractStart) {
+      if (!eligibleForGratuity || !emp.contractStart) {
         return {totalGratuity, accumulatedGratuity: 0, monthsServed: 0};
       }
 
@@ -5670,7 +5679,7 @@
       const advMetrics = getAdvanceMetrics(emp, targetYm);
       const advanceDeduction = advMetrics.dueForPeriod;
       const net = Math.max(0, gross - nhima - napsa - advanceDeduction);
-      const gratuity = basic * 0.25 * 24;
+      const gratuity = emp.hasGratuity === false ? 0 : basic * 0.25 * 24;
 
       return {basic, housing, gross, nhima, napsa, advanceDeduction, advMetrics, net, gratuity};
     }
@@ -5818,19 +5827,22 @@
 
       employees.forEach((emp, index) => {
         const basic = Number(emp.basic) || 0;
-        const contractEnd = calculateContractEnd(emp.contractStart);
+        const contractEnd = emp.noContract ? 'N/A' : calculateContractEnd(emp.contractStart);
+        const contractStartDisplay = emp.noContract ? 'N/A' : (emp.contractStart || '-');
         const grat = calculateGratuityMetrics(emp);
 
-        const monthsNote = emp.contractStart
-          ? `<span class="gratuity-subnote">${grat.monthsServed} / 24 mos served</span>`
-          : '';
+        const monthsNote = emp.hasGratuity === false
+          ? '<span class="gratuity-subnote">Not entitled</span>'
+          : (emp.contractStart && !emp.noContract
+            ? `<span class="gratuity-subnote">${grat.monthsServed} / 24 mos served</span>`
+            : '');
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="row-idx">${index + 1}</td>
           <td>${emp.name}</td>
           <td>${emp.phone || '-'}</td>
-          <td>${emp.contractStart || '-'}</td>
+          <td>${contractStartDisplay}</td>
           <td>${contractEnd}</td>
           <td class="num">${formatZMW(basic)}</td>
           <td class="num">${formatZMW(grat.totalGratuity)}</td>
@@ -5909,7 +5921,8 @@
 
       employees.forEach((emp, index) => {
         const basic = Number(emp.basic) || 0;
-        const contractEnd = calculateContractEnd(emp.contractStart);
+        const contractEnd = emp.noContract ? 'N/A' : calculateContractEnd(emp.contractStart);
+        const contractStartDisplay = emp.noContract ? 'N/A' : (emp.contractStart || '-');
         const grat = calculateGratuityMetrics(emp);
         const rowBg = index % 2 === 1 ? 'FAFAFA' : 'FFFFFF';
 
@@ -5947,7 +5960,7 @@
           {v: index + 1, t: 'n', s: styleIdx},
           {v: emp.name || '', t: 's', s: styleText},
           {v: emp.phone || '-', t: 's', s: styleText},
-          {v: emp.contractStart || '-', t: 's', s: styleText},
+          {v: contractStartDisplay, t: 's', s: styleText},
           {v: contractEnd, t: 's', s: styleText},
           {v: Number(basic.toFixed(2)), t: 'n', s: styleNum},
           {v: Number(grat.totalGratuity.toFixed(2)), t: 'n', s: styleNum},
@@ -6216,7 +6229,7 @@
 
       const periodLabel = getFormattedPayrollPeriod();
       const contractEnd = calculateContractEnd(emp.contractStart);
-      const contractDisplay = emp.contractStart ? `${emp.contractStart} to ${contractEnd}` : 'N/A';
+      const contractDisplay = emp.noContract ? 'N/A' : (emp.contractStart ? `${emp.contractStart} to ${contractEnd}` : 'N/A');
 
       document.getElementById('ps-period-text').textContent = `Pay Period: ${periodLabel}`;
       document.getElementById('ps-emp-name').textContent = emp.name;
@@ -6294,7 +6307,8 @@
 
       employees.forEach((emp, index) => {
         const calc = calculateBenefits(emp, SYSTEM_CURRENT_YM);
-        const contractEnd = calculateContractEnd(emp.contractStart);
+        const contractEnd = emp.noContract ? 'N/A' : calculateContractEnd(emp.contractStart);
+        const contractStartDisplay = emp.noContract ? 'N/A' : (emp.contractStart || '-');
         const adv = calc.advMetrics;
 
         sumBasic += calc.basic;
@@ -6315,7 +6329,7 @@
           <td>${emp.name}</td>
           <td>${emp.job || ''}</td>
           <td>${emp.phone || '-'}</td>
-          <td>${emp.contractStart || '-'}</td>
+          <td>${contractStartDisplay}</td>
           <td>${contractEnd}</td>
           <td class="num">${formatZMW(calc.basic)}</td>
           <td class="num">${formatZMW(calc.housing)}</td>
@@ -6347,21 +6361,32 @@
       }
     }
 
+    function toggleNoContract() {
+      const noContract = document.getElementById('chk-no-contract').checked;
+      const startInput = document.getElementById('emp-contract-start');
+      startInput.disabled = noContract;
+      if (noContract) startInput.value = '';
+      startInput.required = !noContract;
+      updateLiveCalculation();
+    }
+
     function updateLiveCalculation() {
       const startVal = document.getElementById('emp-contract-start').value;
+      const noContract = document.getElementById('chk-no-contract').checked;
+      const hasGratuity = document.getElementById('chk-gratuity').checked;
       const basicVal = parseFloat(document.getElementById('emp-basic').value) || 0;
       const hasHousing = document.getElementById('chk-housing').checked;
       const hasNhima = document.getElementById('chk-nhima').checked;
       const hasNapsa = document.getElementById('chk-napsa').checked;
 
-      const calc = calculateBenefits({basic: basicVal, hasHousing, hasNhima, hasNapsa}, SYSTEM_CURRENT_YM);
+      const calc = calculateBenefits({basic: basicVal, hasHousing, hasNhima, hasNapsa, hasGratuity}, SYSTEM_CURRENT_YM);
 
-      document.getElementById('prev-contract-end').textContent = calculateContractEnd(startVal);
+      document.getElementById('prev-contract-end').textContent = noContract ? 'N/A' : calculateContractEnd(startVal);
       document.getElementById('prev-housing').textContent = formatZMW(calc.housing);
       document.getElementById('prev-gross').textContent = formatZMW(calc.gross);
       document.getElementById('prev-nhima').textContent = formatZMW(calc.nhima);
       document.getElementById('prev-napsa').textContent = formatZMW(calc.napsa);
-      document.getElementById('prev-gratuity').textContent = formatZMW(calc.gratuity);
+      document.getElementById('prev-gratuity').textContent = formatZMW(!hasGratuity ? 0 : calc.gratuity);
     }
 
     /* Salary Advance Modal Logic */
@@ -6506,11 +6531,14 @@
       document.getElementById('emp-job').value = emp.job || '';
       document.getElementById('emp-phone').value = emp.phone || '';
       document.getElementById('emp-contract-start').value = emp.contractStart || '';
+      document.getElementById('chk-no-contract').checked = Boolean(emp.noContract);
+      document.getElementById('chk-gratuity').checked = emp.hasGratuity !== false;
       document.getElementById('emp-basic').value = emp.basic ?? 0;
 
       document.getElementById('chk-housing').checked = Boolean(emp.hasHousing);
       document.getElementById('chk-nhima').checked = Boolean(emp.hasNhima);
       document.getElementById('chk-napsa').checked = Boolean(emp.hasNapsa);
+      toggleNoContract();
 
       updateLiveCalculation();
       document.getElementById('register-employee-modal').classList.add('show');
@@ -6881,6 +6909,10 @@
       document.getElementById('edit-emp-index').value = '';
       document.getElementById('employee-modal-title').textContent = 'Register New Employee';
       document.getElementById('employee-modal-save-btn').textContent = 'Save Employee';
+      document.getElementById('emp-contract-start').disabled = false;
+      document.getElementById('emp-contract-start').required = true;
+      document.getElementById('chk-no-contract').checked = false;
+      document.getElementById('chk-gratuity').checked = false;
       updateLiveCalculation();
       document.getElementById('register-employee-modal').classList.add('show');
       document.getElementById('emp-name').focus();
@@ -6890,13 +6922,16 @@
       document.getElementById('register-employee-modal').classList.remove('show');
       document.getElementById('registerEmployeeForm').reset();
       document.getElementById('edit-emp-index').value = '';
+      document.getElementById('emp-contract-start').disabled = false;
+      document.getElementById('emp-contract-start').required = true;
     }
 
     document.getElementById('registerEmployeeForm').addEventListener('submit', function (e) {
       e.preventDefault();
 
       const editIndexRaw = document.getElementById('edit-emp-index').value;
-      const contractStart = document.getElementById('emp-contract-start').value;
+      const noContract = document.getElementById('chk-no-contract').checked;
+      const contractStart = noContract ? '' : document.getElementById('emp-contract-start').value;
 
       let existingAdvance = null;
       if (editIndexRaw !== '') {
@@ -6911,11 +6946,13 @@
         job: document.getElementById('emp-job').value.trim(),
         phone: document.getElementById('emp-phone').value.trim(),
         contractStart: contractStart,
-        contractEnd: calculateContractEnd(contractStart),
+        noContract: noContract,
+        contractEnd: noContract ? 'N/A' : calculateContractEnd(contractStart),
         basic: parseFloat(document.getElementById('emp-basic').value) || 0,
         hasHousing: document.getElementById('chk-housing').checked,
         hasNhima: document.getElementById('chk-nhima').checked,
         hasNapsa: document.getElementById('chk-napsa').checked,
+        hasGratuity: document.getElementById('chk-gratuity').checked,
         salaryAdvance: existingAdvance
       };
 
