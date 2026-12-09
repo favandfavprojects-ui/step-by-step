@@ -7616,7 +7616,8 @@
         'gec_events_centre_documents_v1',
         'gec_admin_tech_todos_v1',
         'gec_admin_tech_appointments_v1',
-        'gec_admin_tech_must_do_v1'
+        'gec_admin_tech_must_do_v1',
+        'gec_store_room_inventory_v1'
       ];
 
       let portalSyncSource = null;
@@ -7753,6 +7754,8 @@
             if (typeof renderEmployeeTable === 'function') renderEmployeeTable();
             if (typeof renderPayrollTable === 'function') renderPayrollTable();
             if (typeof renderAdminRegisterTable === 'function') renderAdminRegisterTable();
+          } else if (key === 'gec_store_room_inventory_v1' && typeof atRenderInventory === 'function') {
+            atRenderInventory();
           }
         } catch (err) {
           console.error('Could not refresh synchronized section:', key, err);
@@ -8990,6 +8993,13 @@ ecRender();
 #at-dashboard .at-form{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}#at-dashboard .at-form input{flex:1;min-width:150px}
 #at-dashboard button{cursor:pointer}#at-dashboard .at-action{border:0;border-radius:7px;background:#1e4e79;color:#fff;padding:9px 13px;font-weight:650}#at-dashboard .at-danger{background:#b42318}#at-dashboard .at-muted{background:#e8eef5;color:#24364a}#at-dashboard .at-item{border:1px solid #e2e8f0;border-radius:9px;padding:12px;margin:9px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#at-dashboard .at-item .grow{flex:1;min-width:150px}#at-dashboard .at-item small{display:block;color:#64748b}#at-dashboard .at-count{font-weight:800;color:#9a3412}
 
+#at-dashboard .at-inventory-table{width:100%;border-collapse:collapse;min-width:650px;margin-top:12px;font-size:.9rem}
+#at-dashboard .at-inventory-table th,#at-dashboard .at-inventory-table td{padding:10px;border:1px solid #e2e8f0;text-align:left}
+#at-dashboard .at-inventory-table th{background:#1e4e79;color:#fff}
+#at-dashboard .at-stock-low{color:#b42318;font-weight:800}
+#at-dashboard .at-stock-ok{color:#067647;font-weight:700}
+#at-dashboard .at-stock-actions{display:flex;gap:6px;flex-wrap:wrap}
+#at-dashboard .at-stock-actions input{width:76px;min-width:60px}
 #at-dashboard .at-panel-close{display:block;margin:0 0 12px auto;border:0;border-radius:8px;background:#e8eef5;color:#24364a;padding:9px 14px;font-weight:700;font-size:.9rem;cursor:pointer}
 #at-dashboard .at-panel-close:hover{background:#d7e2ee}
 </style>
@@ -9004,6 +9014,7 @@ ecRender();
   <button class="at-card" onclick="closeDashboard();openChurchCalendar()"><span class="at-icon">🗓️</span><h3>Church Calendar</h3><p id="at-calendar-date">Today's date</p><strong id="at-calendar-today"></strong></button>
   <button class="at-card" onclick="atOpen('membership')"><span class="at-icon">📈</span><h3>Membership & Attendance</h3><p>Live church membership and attendance overview</p><strong id="at-membership-summary"></strong></button>
   <button class="at-card" onclick="atOpen('mustdo')"><span class="at-icon">📌</span><h3>Monthly Must-Do <span id="at-mustdo-count" class="at-count"></span></h3><p id="at-mustdo-reminder">Monthly bills and obligations</p></button>
+  <button class="at-card" onclick="atOpen('inventory')"><span class="at-icon">📦</span><h3>Store Room Inventory <span id="at-inventory-count" class="at-count"></span></h3><p id="at-inventory-summary">View available stock</p><p id="at-inventory-ticker" class="at-message-ticker" style="margin-top:8px">All stock levels will appear here.</p></button>
  </div>
  <div id="at-todos" class="at-panel"><h2>To-do List</h2><p>Tick a task when it is done. Outstanding tasks are shown on the Dashboard card.</p><form class="at-form" id="at-todo-form"><input id="at-todo-text" required placeholder="Add a task or reminder"><input id="at-todo-due" type="date" aria-label="Due date"><button class="at-action">Add Task</button></form><div id="at-todo-list"></div></div>
  <div id="at-appointments" class="at-panel"><h2>Appointments</h2><p>Add appointments, cancel them, and after the scheduled time mark each as Successful or Not Successful.</p><form class="at-form" id="at-appt-form"><input id="at-appt-title" required placeholder="Appointment / person"><input id="at-appt-date" type="date" required><input id="at-appt-time" type="time" required><input id="at-appt-notes" placeholder="Notes / location"><button class="at-action">Add Appointment</button></form><div id="at-appt-list"></div></div>
@@ -9011,12 +9022,47 @@ ecRender();
  <div id="at-membership" class="at-panel"><h2>Church Membership & Attendance</h2><p>Membership totals are read from the church membership register. Attendance is compiled from saved Ushering and Sunday School reports.</p><div id="at-membership-chart"></div><div id="at-membership-detail"></div></div>
  <div id="at-calculator" class="at-panel"><h2>Scientific Calculator</h2><input id="at-calc-display" value="0" readonly style="width:100%;font-size:1.6rem;text-align:right;margin-bottom:12px"><div style="display:grid;grid-template-columns:repeat(5,minmax(45px,1fr));gap:7px" id="at-calc-keys"></div><p style="color:#64748b;font-size:.85rem">Trigonometric functions use degrees. Supports sin, cos, tan, √, x², xʸ, log₁₀, ln, π and parentheses.</p></div>
  <div id="at-watch" class="at-panel"><h2>Watch</h2><div id="at-watch-date" style="color:#64748b"></div><div id="at-watch-large" style="font-size:clamp(2rem,8vw,4rem);font-weight:800;margin:15px 0"></div><p>A live clock using this device's local time.</p></div>
+ <div id="at-inventory" class="at-panel">
+  <h2>Store Room Inventory</h2>
+  <p id="at-inventory-role-note">Current store room stock and quantities available.</p>
+  <div id="at-inventory-alert" style="display:none;padding:12px;margin:12px 0;border:1px solid #f3b7b7;background:#fff1f1;color:#991b1b;border-radius:8px;font-weight:700"></div>
+  <form class="at-form" id="at-inventory-form" style="display:none">
+   <input id="at-inventory-name" required placeholder="Item name (e.g. Printer paper)">
+   <input id="at-inventory-category" placeholder="Category (optional)">
+   <input id="at-inventory-qty" type="number" min="0" step="1" required placeholder="Opening quantity">
+   <input id="at-inventory-unit" required placeholder="Unit (pcs, boxes, litres)">
+   <input id="at-inventory-min" type="number" min="0" step="1" value="5" required placeholder="Low-stock level">
+   <button class="at-action" type="submit">Add Item to Store Room</button>
+  </form>
+  <div id="at-inventory-table" style="overflow-x:auto"></div>
+ </div>
 </section>
 <script id="admin-tech-dashboard-module">
 (()=>{'use strict';
 const TK='gec_admin_tech_todos_v1',AK='gec_admin_tech_appointments_v1',MK='gec_admin_tech_must_do_v1';const $=id=>document.getElementById(id),read=k=>{try{let x=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(x)?x:[]}catch(e){return[]}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let portal='admin';
-let idleTimer=null;const IDLE_MS=5*60*1000;function resetIdleTimer(){if(idleTimer)clearTimeout(idleTimer);if(!$('at-dashboard')||$('at-dashboard').style.display==='block')return;idleTimer=setTimeout(()=>{if($('admin-view')?.style.display==='block')window.openDashboard('admin');else if($('tech-view')?.style.display==='block')window.openDashboard('tech')},IDLE_MS)}window.openDashboard=who=>{portal=who||portal||'admin';$('at-dashboard').dataset.role=portal==='tech'?'tech':'admin';$('at-dashboard').style.display='block';$('at-welcome').textContent=(portal==='tech'?'Tech':'Admin')+' Dashboard';if(idleTimer)clearTimeout(idleTimer);atRender();atClock()};window.closeDashboard=()=>{$('at-dashboard').style.display='none';resetIdleTimer()};window.atClosePanel=()=>{['todos','appointments','calculator','watch','mustdo','membership'].forEach(x=>{const panel=$('at-'+x);if(panel)panel.style.display='none'})};window.atOpen=tab=>{['todos','appointments','calculator','watch','mustdo','membership'].forEach(x=>$( 'at-'+x).style.display=x===tab?'block':'none');const active=$('at-'+tab);if(active&&!active.querySelector('.at-panel-close')){const close=document.createElement('button');close.type='button';close.className='at-panel-close';close.textContent='✕ Close';close.setAttribute('aria-label','Close this dashboard window');close.addEventListener('click',window.atClosePanel);active.insertBefore(close,active.firstChild)}if(tab==='todos')atRenderTodos();if(tab==='appointments')atRenderAppointments();if(tab==='calculator')atCalcInit();if(tab==='mustdo')atRenderMustDo();if(tab==='membership')atRenderMembership()};
-function atRender(){if(typeof updateUnread==='function')updateUnread();atRenderTodos();atRenderAppointments();atRenderMustDo();atRenderMembership();atClock()}
+let idleTimer=null;const IDLE_MS=5*60*1000;function resetIdleTimer(){if(idleTimer)clearTimeout(idleTimer);if(!$('at-dashboard')||$('at-dashboard').style.display==='block')return;idleTimer=setTimeout(()=>{if($('admin-view')?.style.display==='block')window.openDashboard('admin');else if($('tech-view')?.style.display==='block')window.openDashboard('tech')},IDLE_MS)}window.openDashboard=who=>{portal=who||portal||'admin';$('at-dashboard').dataset.role=portal==='tech'?'tech':'admin';$('at-dashboard').style.display='block';$('at-welcome').textContent=(portal==='tech'?'Tech':'Admin')+' Dashboard';if(idleTimer)clearTimeout(idleTimer);atRender();atClock()};window.closeDashboard=()=>{$('at-dashboard').style.display='none';resetIdleTimer()};window.atClosePanel=()=>{['todos','appointments','calculator','watch','mustdo','membership','inventory'].forEach(x=>{const panel=$('at-'+x);if(panel)panel.style.display='none'})};window.atOpen=tab=>{['todos','appointments','calculator','watch','mustdo','membership','inventory'].forEach(x=>$( 'at-'+x).style.display=x===tab?'block':'none');const active=$('at-'+tab);if(active&&!active.querySelector('.at-panel-close')){const close=document.createElement('button');close.type='button';close.className='at-panel-close';close.textContent='✕ Close';close.setAttribute('aria-label','Close this dashboard window');close.addEventListener('click',window.atClosePanel);active.insertBefore(close,active.firstChild)}if(tab==='todos')atRenderTodos();if(tab==='appointments')atRenderAppointments();if(tab==='calculator')atCalcInit();if(tab==='mustdo')atRenderMustDo();if(tab==='membership')atRenderMembership();if(tab==='inventory')atRenderInventory()};
+function atRender(){if(typeof updateUnread==='function')updateUnread();atRenderTodos();atRenderAppointments();atRenderMustDo();atRenderMembership();atRenderInventory();atClock()}
+const IK='gec_store_room_inventory_v1';
+function inventoryRead(){return read(IK)}
+function inventorySave(items){try{save(IK,items);return true}catch(e){alert('Could not save inventory on this device.');return false}}
+function atRenderInventory(){
+ const items=inventoryRead(),low=items.filter(x=>Number(x.quantity)<=Number(x.minimum));
+ const cardCount=$('at-inventory-count'),summary=$('at-inventory-summary'),ticker=$('at-inventory-ticker');
+ if(cardCount)cardCount.textContent=low.length?'· '+low.length+' low':'';
+ if(summary)summary.textContent=items.length+' item(s) recorded · '+items.reduce((n,x)=>n+(Number(x.quantity)||0),0)+' total units';
+ if(ticker)ticker.textContent=low.length?'BUY / RESTOCK: '+low.map(x=>x.name+' ('+x.quantity+' '+x.unit+' left)').join('  •  '):'No items are currently below their low-stock level.';
+ const isTech=$('at-dashboard').dataset.role==='tech';
+ $('at-inventory-role-note').textContent=isTech?'Tech Department: add stock items, receive new stock, issue items and maintain quantities.':'Admin view only: current quantities and items that need to be purchased.';
+ $('at-inventory-form').style.display=isTech?'flex':'none';
+ const alertBox=$('at-inventory-alert');
+ alertBox.style.display=low.length?'block':'none';
+ alertBox.textContent=low.length?'LOW STOCK — Please purchase/restock: '+low.map(x=>x.name+' ('+x.quantity+' '+x.unit+' remaining; minimum '+x.minimum+')').join(' • '):'';
+ const body=items.length?`<table class="at-inventory-table"><thead><tr><th>Item</th><th>Category</th><th>Quantity Left</th><th>Low Level</th>${isTech?'<th>Stock In / Issue</th><th>Action</th>':''}</tr></thead><tbody>${items.map(x=>{const isLow=Number(x.quantity)<=Number(x.minimum);return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.category||'—')}</td><td class="${isLow?'at-stock-low':'at-stock-ok'}">${Number(x.quantity)} ${esc(x.unit)} ${isLow?' · RESTOCK':''}</td><td>${Number(x.minimum)} ${esc(x.unit)}</td>${isTech?`<td><div class="at-stock-actions"><input type="number" min="1" step="1" id="at-stock-qty-${esc(x.id)}" placeholder="Qty"><button class="at-action" onclick="atInventoryMove('${esc(x.id)}','in')">Stock In</button><button class="at-action at-danger" onclick="atInventoryMove('${esc(x.id)}','out')">Issue</button></div></td><td><button class="at-action at-danger" onclick="atInventoryDelete('${esc(x.id)}')">Delete</button></td>`:''}</tr>`}).join('')}</tbody></table>`:'<p>No inventory items have been added yet.</p>';
+ $('at-inventory-table').innerHTML=body;
+}
+$('at-inventory-form').addEventListener('submit',e=>{e.preventDefault();if($('at-dashboard').dataset.role!=='tech')return;const name=$('at-inventory-name').value.trim(),unit=$('at-inventory-unit').value.trim(),qty=Number($('at-inventory-qty').value),minimum=Number($('at-inventory-min').value);if(!name||!unit||!Number.isInteger(qty)||qty<0||!Number.isInteger(minimum)||minimum<0){alert('Enter a valid item name, unit, whole-number quantity and low-stock level.');return}const items=inventoryRead();if(items.some(x=>x.name.toLowerCase()===name.toLowerCase())){alert('This item already exists. Use Stock In to increase its quantity.');return}items.push({id:'stock_'+Date.now(),name,category:$('at-inventory-category').value.trim(),quantity:qty,unit,minimum,createdAt:new Date().toISOString(),history:[{type:'OPENING',quantity:qty,date:new Date().toISOString()}]});if(inventorySave(items)){$('at-inventory-form').reset();$('at-inventory-min').value=5;atRenderInventory()}});
+window.atInventoryMove=(id,direction)=>{if($('at-dashboard').dataset.role!=='tech')return;const input=$('at-stock-qty-'+id),qty=Number(input?.value);if(!Number.isInteger(qty)||qty<=0){alert('Enter a whole number greater than zero.');return}const items=inventoryRead(),item=items.find(x=>x.id===id);if(!item)return;if(direction==='out'&&qty>Number(item.quantity)){alert('You cannot issue more than the quantity currently in store.');return}item.quantity=Number(item.quantity)+(direction==='in'?qty:-qty);item.history=Array.isArray(item.history)?item.history:[];item.history.push({type:direction==='in'?'STOCK IN':'ISSUED',quantity:qty,date:new Date().toISOString()});if(inventorySave(items))atRenderInventory()};
+window.atInventoryDelete=id=>{if($('at-dashboard').dataset.role!=='tech')return;const items=inventoryRead(),item=items.find(x=>x.id===id);if(!item)return;if(!confirm('Delete '+item.name+' from the store room inventory? This removes its stock record.'))return;if(inventorySave(items.filter(x=>x.id!==id)))atRenderInventory()};
 function atRenderTodos(){let a=read(TK),open=a.filter(x=>!x.done);$('at-todo-count').textContent=open.length?'· '+open.length+' pending':'';$('at-todo-list').innerHTML=a.length?a.map(x=>`<div class="at-item"><input type="checkbox" ${x.done?'checked':''} onchange="atTodoDone('${esc(x.id)}',this.checked)"><div class="grow" style="${x.done?'text-decoration:line-through;color:#94a3b8':''}">${esc(x.text)}<small>${x.due?'Due '+esc(x.due):'No due date'} ${x.done?'· Completed':'· Pending'}</small></div><button class="at-action at-danger" onclick="atTodoDelete('${esc(x.id)}')">Cancel</button></div>`).join(''):'<p>No tasks yet. Add a task above.</p>'}
 window.atTodoDone=(id,v)=>{save(TK,read(TK).map(x=>x.id===id?{...x,done:v}:x));atRenderTodos()};window.atTodoDelete=id=>{if(confirm('Remove this task?')){save(TK,read(TK).filter(x=>x.id!==id));atRenderTodos()}};
 $('at-todo-form').addEventListener('submit',e=>{e.preventDefault();let a=read(TK);a.push({id:'todo_'+Date.now(),text:$('at-todo-text').value.trim(),due:$('at-todo-due').value,done:false,createdAt:new Date().toISOString()});save(TK,a);$('at-todo-form').reset();atRenderTodos()});
@@ -9030,7 +9076,7 @@ function atClock(){let d=new Date(),t=d.toLocaleTimeString(),date=d.toLocaleDate
 const keys=['7','8','9','÷','sin','4','5','6','×','cos','1','2','3','−','tan','0','.','(',')','+','π','√','x²','xʸ','log','ln','AC','⌫','=','%','±'];let expr='';function atCalcInit(){if($('at-calc-keys').dataset.ready)return;$('at-calc-keys').dataset.ready='1';$('at-calc-keys').innerHTML=keys.map(k=>`<button type="button" class="at-action at-muted" style="padding:13px 4px" onclick="atCalcKey('${k}')">${k}</button>`).join('')}
 function show(v){$('at-calc-display').value=v}window.atCalcKey=k=>{if(k==='AC'){expr='';show('0');return}if(k==='⌫'){expr=expr.slice(0,-1);show(expr||'0');return}if(k==='='){try{let z=expr.replace(/π/g,'Math.PI').replace(/÷/g,'/').replace(/×/g,'*').replace(/−/g,'-').replace(/(\d+(?:\.\d+)?)%/g,'($1/100)').replace(/sin\(/g,'Math.sin(Math.PI/180*').replace(/cos\(/g,'Math.cos(Math.PI/180*').replace(/tan\(/g,'Math.tan(Math.PI/180*').replace(/log\(/g,'Math.log10(').replace(/ln\(/g,'Math.log(').replace(/√\(/g,'Math.sqrt(').replace(/(\d+(?:\.\d+)?)²/g,'($1**2)');if(!z) return;let v=Function('"use strict";return ('+z+')')();if(!Number.isFinite(v))throw Error();expr=String(Number(v.toPrecision(12)));show(expr)}catch(e){show('Error');expr=''}return}if(k==='±'){if(expr)expr=expr.startsWith('-')?expr.slice(1):'-'+expr;else expr='-';show(expr);return}if(k==='sin'||k==='cos'||k==='tan'||k==='log'||k==='ln'||k==='√'){expr+=k+'(';show(expr);return}if(k==='x²'){expr+='²';show(expr);return}if(k==='xʸ'){expr+='**';show(expr);return}if(k==='π'){expr+='π';show(expr);return}expr+=({'÷':'/','×':'*','−':'-'}[k]||k);show(expr)};
 document.addEventListener('pointerdown',e=>{if($('at-dashboard').style.display==='block'){if(!e.target.closest('#at-dashboard'))window.closeDashboard();}else resetIdleTimer()},true);document.addEventListener('keydown',e=>{if($('at-dashboard').style.display==='block'&&!e.target.closest('#at-dashboard')){window.closeDashboard();return}resetIdleTimer()},true);['admin-view','tech-view'].forEach(id=>{const el=$(id);if(el){new MutationObserver(()=>{if(el.style.display==='block'&&$('at-dashboard').style.display!=='block')resetIdleTimer()}).observe(el,{attributes:true,attributeFilter:['style']})}});resetIdleTimer();
-setInterval(()=>{if($('at-dashboard').style.display==='block'){atClock();if($('at-appointments').style.display==='block')atRenderAppointments();if($('at-mustdo').style.display==='block')atRenderMustDo();if($('at-membership').style.display==='block')atRenderMembership()}},15000);
+setInterval(()=>{if($('at-dashboard').style.display==='block'){atClock();if($('at-appointments').style.display==='block')atRenderAppointments();if($('at-mustdo').style.display==='block')atRenderMustDo();if($('at-membership').style.display==='block')atRenderMembership();if($('at-inventory').style.display==='block')atRenderInventory()}},15000);
 })();
 </script>
 
