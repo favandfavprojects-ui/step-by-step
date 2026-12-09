@@ -2303,7 +2303,7 @@
             <button type="button" class="btn-month-nav" id="btn-next-month" onclick="stepPayrollMonth(1)" disabled>
               Next &rarr;
             </button>
-            <button type="button" class="btn-month-nav" onclick="payAllEmployeesForMonth()">Payed All</button>
+            <button type="button" class="btn-month-nav" onclick="payAllEmployeesForMonth()">Pay All</button>
             <button type="button" class="btn-export-excel" onclick="downloadPayrollExcel()">
               Download Excel
             </button>
@@ -2345,6 +2345,7 @@
                 <td class="num" id="pay-total-napsa">ZMW 0.00</td>
                 <td class="num" id="pay-total-advance">ZMW 0.00</td>
                 <td class="num" id="pay-total-net">ZMW 0.00</td>
+                <td></td>
                 <td></td>
               </tr>
             </tfoot>
@@ -8866,7 +8867,7 @@
         await showAppMessage(`Cannot pay all employees. Total required: ${finMoney(total)}; office cash available: ${finMoney(getCashBalance())}. No payments have been recorded.`, 'Insufficient Cash');
         return;
       }
-      const ok = await showAppConfirm(`Pay all ${unpaid.length} remaining employee(s) for ${ym}? Total: ${finMoney(total)}. Each employee will receive an individual cashbook payout record.`, 'Confirm Payed All');
+      const ok = await showAppConfirm(`Pay all ${unpaid.length} remaining employee(s) for ${ym}? Total: ${finMoney(total)}. Each employee will receive an individual cashbook payout record.`, 'Confirm Pay All');
       if (!ok) return;
       const added = [];
       try {
@@ -8904,24 +8905,156 @@
         const paid = !!register[finSalaryKey(ym,emp)]?.paid;
         cell.innerHTML = paid
           ? '<strong style="color:#15803d">PAID</strong>'
-          : `<button type="button" class="btn-save" style="padding:5px 8px" onclick="markSalaryPaid(${index})">Payed Out</button><div style="font-size:.72rem;color:#b91c1c">Not paid</div>`;
+          : `<button type="button" class="btn-save" style="padding:5px 8px" onclick="markSalaryPaid(${index})">Paid Out</button><div style="font-size:.72rem;color:#b91c1c">Not paid</div>`;
       });
     };
 
-    // Admin Reports opens the existing department-report view and adds a
-    // Financial Report card alongside the department cards.
-    const finOriginalOpenAdminReports = window.openAdminReports || openAdminReports;
+    // ADMIN REPORTS WORKSPACE
+    // Keep Admin reports separate from the Tech portal. The previous version
+    // switched the entire Tech portal on and renamed its header, which made
+    // Department Reports appear to be part of the Admin payroll workflow.
+    function ensureAdminReportsWorkspace() {
+      if (document.getElementById('admin-reports-workspace')) return;
+      document.body.insertAdjacentHTML('beforeend', `
+        <section id="admin-reports-workspace" style="display:none;position:fixed;inset:0;z-index:240000;background:#f1f5f9;color:#172033;overflow:auto">
+          <header style="position:sticky;top:0;z-index:3;background:#173f66;color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <strong style="font-size:1.08rem">Admin — Reports Centre</strong>
+            <button type="button" class="nav-btn" onclick="closeAdminReportsWorkspace()">Back to Admin</button>
+          </header>
+          <main style="max-width:1450px;margin:auto;padding:18px">
+            <section id="admin-report-departments-view">
+              <div class="reports-heading">
+                <div><h2>Department Reports</h2><p class="settings-intro">Select a department to review its saved weekly, monthly and annual reports.</p></div>
+                <div class="reports-actions">
+                  <button type="button" class="btn-save" onclick="adminGenerateAllMonthlyReports()">Generate Monthly Reports</button>
+                  <button type="button" class="btn-save" onclick="adminGenerateAllAnnualReports()">Generate Annual Reports</button>
+                </div>
+              </div>
+              <div class="department-password-grid" id="admin-department-reports-grid"></div>
+            </section>
+            <section id="admin-report-department-detail" style="display:none;background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:16px">
+              <div class="reports-heading">
+                <div><h2 id="admin-report-department-title">Department Reports</h2><p class="settings-intro">Double-click a report to view its full details.</p></div>
+                <div class="reports-actions">
+                  <button type="button" class="btn-save" onclick="adminGenerateCurrentRollup('monthly')">Generate Monthly</button>
+                  <button type="button" class="btn-save" onclick="adminGenerateCurrentRollup('annual')">Generate Annual</button>
+                  <button type="button" class="btn-cancel" onclick="adminBackToReportDepartments()">All Departments</button>
+                </div>
+              </div>
+              <div class="table-scroll"><table class="excel-table report-excel-table" style="min-width:780px;width:100%"><thead id="admin-report-table-head"></thead><tbody id="admin-report-table-body"></tbody></table></div>
+            </section>
+            <section id="admin-report-full-detail" style="display:none;background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:18px;margin-top:14px">
+              <div class="reports-heading"><h2 id="admin-report-full-title">Report Details</h2><button type="button" class="btn-cancel" onclick="adminBackToDepartmentReports()">Back to Reports</button></div>
+              <div id="admin-report-full-content" class="report-print-area"></div>
+            </section>
+            <div style="margin-top:18px;background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+              <div><strong>Financial Report</strong><p style="margin:.25rem 0 0;color:#64748b;font-size:.88rem">Weekly, monthly, annual and custom-date financial reports with Excel export.</p></div>
+              <button type="button" class="btn-save" onclick="openFinancialReports('admin')">Open Financial Report</button>
+            </div>
+          </main>
+        </section>`);
+    }
+
+    let adminReportsSelectedDepartment = null;
     window.openAdminReports = function() {
-      finOriginalOpenAdminReports();
-      const grid = document.getElementById('department-reports-grid');
-      if (grid && !document.getElementById('admin-financial-report-card')) {
+      ensureAdminReportsWorkspace();
+      document.getElementById('admin-reports-workspace').style.display = 'block';
+      adminBackToReportDepartments();
+      adminRenderReportDepartmentCards();
+    };
+    window.closeAdminReportsWorkspace = function() {
+      const page = document.getElementById('admin-reports-workspace');
+      if (page) page.style.display = 'none';
+      const admin = document.getElementById('admin-view');
+      if (admin) admin.style.display = 'block';
+    };
+    function adminRenderReportDepartmentCards() {
+      const grid = document.getElementById('admin-department-reports-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      ministryConfig().forEach(dept => {
+        const reports = reportsFor(dept.id);
         const card = document.createElement('button');
-        card.id = 'admin-financial-report-card'; card.type = 'button';
-        card.className = 'department-password-card';
-        card.innerHTML = '<strong>Financial Report</strong><span>Weekly, monthly, annual and custom-date financial reports · Download Excel</span>';
-        card.addEventListener('click', () => window.openFinancialReports('admin'));
+        card.type = 'button'; card.className = 'department-password-card';
+        const title = document.createElement('strong'); title.textContent = dept.name;
+        const meta = document.createElement('span'); meta.textContent = `${reports.length} saved report(s) · Open reports`;
+        card.append(title,meta);
+        card.addEventListener('click', () => adminOpenDepartmentReports(dept.id));
         grid.appendChild(card);
-      }
+      });
+    }
+    function adminBackToReportDepartments() {
+      adminReportsSelectedDepartment = null;
+      ['admin-report-department-detail','admin-report-full-detail'].forEach(id => { const el=document.getElementById(id); if(el) el.style.display='none'; });
+      const list=document.getElementById('admin-report-departments-view'); if(list) list.style.display='block';
+    }
+    function adminOpenDepartmentReports(departmentId) {
+      const dept=ministryById(departmentId); if(!dept) return;
+      adminReportsSelectedDepartment=departmentId;
+      document.getElementById('admin-report-departments-view').style.display='none';
+      document.getElementById('admin-report-full-detail').style.display='none';
+      document.getElementById('admin-report-department-detail').style.display='block';
+      document.getElementById('admin-report-department-title').textContent=dept.name+' — Reports';
+      adminRenderDepartmentReportRows();
+    }
+    function adminRenderDepartmentReportRows() {
+      const id=adminReportsSelectedDepartment; if(!id) return;
+      const rows=reportsFor(id).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+      const attendance=id==='ushering'||id==='sunday_school';
+      document.getElementById('admin-report-table-head').innerHTML=attendance
+        ? '<tr><th>#</th><th>Date</th><th>Report Type</th><th>Men</th><th>Women</th><th>Visitors</th><th>Total Attendance</th><th>Executive Summary</th><th>Status</th></tr>'
+        : '<tr><th>#</th><th>Date</th><th>Report Type</th><th>Executive Summary</th><th>Status</th></tr>';
+      const body=document.getElementById('admin-report-table-body'); body.innerHTML='';
+      if(!rows.length){body.innerHTML=`<tr><td colspan="${attendance?9:5}" style="text-align:center;padding:24px;color:#64748b">No reports have been submitted for this department yet.</td></tr>`;return;}
+      rows.forEach((r,i)=>{
+        const values=attendance?[i+1,r.date||'',r.reportType||'Weekly',number(r.men),number(r.women),number(r.visitors),number(r.totalAttendance)||attendanceTotal(r.men,r.women,r.visitors),r.aiSummary||'',r.status||'Saved']:[i+1,r.date||'',r.reportType||'Weekly',r.aiSummary||'',r.status||'Saved'];
+        const tr=document.createElement('tr'); tr.style.cursor='pointer';
+        values.forEach(v=>{const td=document.createElement('td');td.textContent=String(v??'');tr.appendChild(td);});
+        tr.title='Double-click to view the full report'; tr.addEventListener('dblclick',()=>adminShowFullDepartmentReport(id,r.id));
+        body.appendChild(tr);
+      });
+    }
+    function adminShowFullDepartmentReport(departmentId,reportId) {
+      const report=reportsFor(departmentId).find(r=>r.id===reportId); if(!report) return;
+      const dept=ministryById(departmentId), esc=finEsc;
+      const visitors=Array.isArray(report.visitorDetails)?report.visitorDetails:[];
+      const classes=Array.isArray(report.classRecords)?report.classRecords:[];
+      const sources=Array.isArray(report.sourceReports)?report.sourceReports:[];
+      const attendance=departmentId==='ushering'||departmentId==='sunday_school';
+      document.getElementById('admin-report-department-detail').style.display='none';
+      document.getElementById('admin-report-full-detail').style.display='block';
+      document.getElementById('admin-report-full-title').textContent=`${dept?.name||departmentId} — ${report.reportType||'Department'} Report`;
+      document.getElementById('admin-report-full-content').innerHTML=`
+        <p><strong>Report date / period:</strong> ${esc(report.date||'')} &nbsp; <strong>Service:</strong> ${esc(report.serviceType||'Consolidated')}</p>
+        ${attendance?`<p><strong>Men:</strong> ${number(report.men)} &nbsp; <strong>Women:</strong> ${number(report.women)} &nbsp; <strong>Visitors:</strong> ${number(report.visitors)} &nbsp; <strong>Total:</strong> ${number(report.totalAttendance)||attendanceTotal(report.men,report.women,report.visitors)}</p>`:''}
+        <h3>Executive Summary</h3><p style="white-space:pre-wrap">${esc(report.aiSummary||'No executive summary available.')}</p>
+        ${classes.length?`<h3>Sunday School Class Details</h3><div class="table-scroll"><table class="excel-table"><thead><tr><th>Class</th><th>Teachers</th><th>Age</th><th>Females</th><th>Males</th><th>Topic</th><th>Lesson</th></tr></thead><tbody>${classes.map(c=>`<tr><td>${esc(c.className)}</td><td>${esc([c.teacher1,c.teacher2].filter(Boolean).join(' / '))}</td><td>${esc(c.ageFrom)}–${esc(c.ageTo)}</td><td>${number(c.females)}</td><td>${number(c.males)}</td><td>${esc(c.topic)}</td><td>${esc(c.lesson)}</td></tr>`).join('')}</tbody></table></div>`:''}
+        <h3>Visitor Contacts</h3><div class="table-scroll"><table class="excel-table"><thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Address</th><th>Notes</th></tr></thead><tbody>${visitors.length?visitors.map((v,i)=>`<tr><td>${i+1}</td><td>${esc(v.name)}</td><td>${esc(v.phone)}</td><td>${esc(v.address)}</td><td>${esc(v.notes)}</td></tr>`).join(''):'<tr><td colspan="5">No visitor contact details recorded.</td></tr>'}</tbody></table></div>
+        ${report.rawNotes?`<h3>Source Notes</h3><p style="white-space:pre-wrap">${esc(report.rawNotes)}</p>`:''}
+        ${sources.length?`<h3>Included Source Reports</h3><ul>${sources.map(x=>`<li>${esc(x.date)} — ${esc(x.serviceType||x.reportType||'Report')}: ${esc(x.aiSummary||'')}</li>`).join('')}</ul>`:''}
+        <p><strong>Status:</strong> ${esc(report.status||'Saved')}</p>`;
+    }
+    window.adminBackToDepartmentReports = function() {
+      document.getElementById('admin-report-full-detail').style.display='none';
+      document.getElementById('admin-report-department-detail').style.display='block';
+    };
+    window.adminGenerateCurrentRollup = async function(kind) {
+      if(!adminReportsSelectedDepartment) return;
+      selectedReportsDepartment=adminReportsSelectedDepartment;
+      await generateDepartmentRollup(kind,adminReportsSelectedDepartment);
+      adminRenderDepartmentReportRows();
+    };
+    window.adminGenerateAllMonthlyReports = async function() {
+      const depts=ministryConfig();
+      for(const dept of depts) await generateDepartmentRollup('monthly',dept.id);
+      adminRenderReportDepartmentCards();
+      if(adminReportsSelectedDepartment) adminRenderDepartmentReportRows();
+    };
+    window.adminGenerateAllAnnualReports = async function() {
+      const depts=ministryConfig();
+      for(const dept of depts) await generateDepartmentRollup('annual',dept.id);
+      adminRenderReportDepartmentCards();
+      if(adminReportsSelectedDepartment) adminRenderDepartmentReportRows();
     };
 
     // Allow the Director to sign in through the new dropdown option. The same
@@ -8930,6 +9063,7 @@
     finLoginForm.addEventListener('submit', async function(e) {
       if (document.getElementById('department').value !== 'financial_report') return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       const hash = readDepartmentPasswordHashes().financial_report;
       const password = document.getElementById('department-password').value;
       if (hash) {
