@@ -2194,6 +2194,7 @@
             <option value="" disabled selected>Select department</option>
             <option value="admin">Admin</option>
             <option value="tech">Tech</option>
+            <option value="financial_report">Financial Report</option>
             <option value="requisitions">Requisitions</option>
             <option value="self_registration">Self Registration</option>
             <optgroup label="Department Ministries" id="department-ministries-login-options"></optgroup>
@@ -2302,6 +2303,7 @@
             <button type="button" class="btn-month-nav" id="btn-next-month" onclick="stepPayrollMonth(1)" disabled>
               Next &rarr;
             </button>
+            <button type="button" class="btn-month-nav" onclick="payAllEmployeesForMonth()">Payed All</button>
             <button type="button" class="btn-export-excel" onclick="downloadPayrollExcel()">
               Download Excel
             </button>
@@ -2326,6 +2328,7 @@
                 <th class="num">Salary Advance</th>
                 <th class="num">Net Pay</th>
                 <th class="action-col">Pay Slip</th>
+                <th class="action-col">Payment Status</th>
               </tr>
             </thead>
             <tbody id="payroll-table-body">
@@ -2589,6 +2592,7 @@
 
         <button type="button" class="nav-btn tech-settings-btn" id="tech-settings-nav-btn" onclick="openTechSettings()">Settings</button>
         <button type="button" class="nav-btn" id="tech-reports-nav-btn" onclick="openTechReports()">Reports</button>
+        <button type="button" class="nav-btn" onclick="openFinancialReports('tech')">Financial Report</button>
         <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
         <button type="button" class="nav-btn" onclick="openEventsCentre('tech')">Events Centre</button>
         <button type="button" class="mail-nav-btn" onclick="openChurchMail('tech')" aria-label="Open Department Messages">💬 Messages <span class="header-chat-dot" aria-label="New notification"></span></button>
@@ -5950,6 +5954,7 @@
           <td class="action-col">
             <button type="button" class="btn-payslip-row" onclick="openPaySlipModal(${index})">Pay Slip</button>
           </td>
+          <td class="action-col" id="salary-status-${index}"></td>
         `;
         tbody.appendChild(tr);
       });
@@ -8615,7 +8620,336 @@
       if (merged.length !== current.length) localStorage.setItem(CHURCH_CALENDAR_KEY, JSON.stringify(merged));
     })();
     function openAdminReports(){const admin=document.getElementById('admin-view'),tech=document.getElementById('tech-view');if(admin)admin.style.display='none';if(tech)tech.style.display='block';openTechReports();const brand=tech?.querySelector('header .brand');if(brand)brand.textContent='Admin — Department Reports';const nav=tech?.querySelector('header nav');if(nav&&!document.getElementById('admin-reports-return-btn')){const b=document.createElement('button');b.id='admin-reports-return-btn';b.type='button';b.className='nav-btn';b.textContent='Back to Admin';b.onclick=()=>{tech.style.display='none';admin.style.display='block';const tbrand=tech.querySelector('header .brand');if(tbrand)tbrand.textContent='Tech Portal';};nav.insertBefore(b,nav.firstChild)}}
-  </script>
+  
+    /* ================================================================
+       FINANCIAL REPORT CENTRE
+       Shared reporting source: office cashbook + requisitions + payroll.
+       Salary payouts are recorded in the existing cash transaction ledger.
+       ================================================================ */
+    const FIN_SALARY_KEY = 'gec_salary_payment_register_v2';
+    const finReadSalary = () => {
+      try { const x = JSON.parse(localStorage.getItem(FIN_SALARY_KEY) || '{}'); return x && typeof x === 'object' ? x : {}; }
+      catch (_) { return {}; }
+    };
+    const finSaveSalary = x => localStorage.setItem(FIN_SALARY_KEY, JSON.stringify(x));
+    const finEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const finDate = tx => String(tx.date || tx.createdAt || '').slice(0,10);
+    const finMoney = n => 'K' + (Number(n) || 0).toLocaleString('en-ZM',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const finSalaryKey = (ym, emp) => ym + '|' + String(emp.name || '').trim().toLowerCase();
+    const finIsSalaryPaid = (ym, emp) => !!finReadSalary()[finSalaryKey(ym, emp)]?.paid;
+
+    function finPeriod(kind) {
+      const now = new Date(); now.setHours(0,0,0,0);
+      let a, b, label;
+      if (kind === 'weekly') {
+        a = new Date(now); a.setDate(now.getDate() - ((now.getDay()+6)%7));
+        b = new Date(a); b.setDate(a.getDate()+6); label = 'Weekly Financial Report';
+      } else if (kind === 'monthly') {
+        a = new Date(now.getFullYear(),now.getMonth(),1);
+        b = new Date(now.getFullYear(),now.getMonth()+1,0); label = 'Monthly Financial Report';
+      } else {
+        a = new Date(now.getFullYear(),0,1);
+        b = new Date(now.getFullYear(),11,31); label = 'Annual Financial Report';
+      }
+      return {from:a.toISOString().slice(0,10),to:b.toISOString().slice(0,10),label};
+    }
+
+    function finBuild(from,to,label) {
+      const transactions = (Array.isArray(cashTransactions) ? cashTransactions : [])
+        .slice().sort((a,b) => finDate(a).localeCompare(finDate(b)) || String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+      const before = transactions.filter(t => finDate(t) < from);
+      const current = transactions.filter(t => finDate(t) >= from && finDate(t) <= to);
+      const netOf = list => list.reduce((n,t) => n + (t.type === 'RECEIPT' ? Number(t.amount)||0 : t.type === 'PAYOUT' ? -(Number(t.amount)||0) : 0),0);
+      const opening = netOf(before);
+      const receipts = current.filter(t => t.type === 'RECEIPT');
+      const payouts = current.filter(t => t.type === 'PAYOUT');
+      const received = receipts.reduce((n,t)=>n+(Number(t.amount)||0),0);
+      const spent = payouts.reduce((n,t)=>n+(Number(t.amount)||0),0);
+      const closing = opening + received - spent;
+      const allReqs = Array.isArray(requisitions) ? requisitions : [];
+      const pendingReqs = allReqs.filter(r => (!r.cashStatus || r.cashStatus === 'PENDING') && (!r.date || String(r.date) <= to));
+      const carriedReqs = pendingReqs.filter(r => String(r.date||'') < from);
+      const rejectedReqs = allReqs.filter(r => r.cashStatus === 'REJECTED' && String(r.date||'') <= to);
+      const reqRows = allReqs.filter(r => String(r.date||'') <= to).map(r => ({
+        date:r.date||'', requisition:r.cashId||'', department:r.department||'',
+        requestedBy:r.requestedBy||'', purpose:cashRequisitionPurpose(r),
+        requestedAmount:Number(r.grandTotal)||0, cashStatus:r.cashStatus||'PENDING',
+        cashReceivedDate:r.cashDecisionDate||'',
+        fundsUsed:getRequisitionFundsUsed(r.cashId),
+        fundsRemaining:getRequisitionFundsAvailable(r)
+      }));
+      const salaryRows = [];
+      const unpaidRows = [];
+      const paidRegister = finReadSalary();
+      const firstYm = from.slice(0,7), lastYm = to.slice(0,7);
+      const monthList = [];
+      let cursor = new Date(Number(firstYm.slice(0,4)),Number(firstYm.slice(5,7))-1,1);
+      const last = new Date(Number(lastYm.slice(0,4)),Number(lastYm.slice(5,7))-1,1);
+      while (cursor <= last) { monthList.push(cursor.getFullYear()+'-'+String(cursor.getMonth()+1).padStart(2,'0')); cursor.setMonth(cursor.getMonth()+1); }
+      monthList.forEach(ym => employees.forEach(emp => {
+        const key = finSalaryKey(ym,emp), rec = paidRegister[key];
+        if (rec?.paid) salaryRows.push({month:ym,employee:emp.name,amount:Number(rec.amount)||0,status:'PAID',paidDate:rec.paidAt||''});
+        else unpaidRows.push({month:ym,employee:emp.name,amount:calculateBenefits(emp,ym).net,status:'NOT PAID'});
+      }));
+      const salaryPaid = current.filter(t => t.salaryPayment === true).reduce((n,t)=>n+(Number(t.amount)||0),0);
+      const txRows = [];
+      let balance = opening;
+      current.forEach(t => {
+        const incoming = t.type === 'RECEIPT' ? Number(t.amount)||0 : 0;
+        const outgoing = t.type === 'PAYOUT' ? Number(t.amount)||0 : 0;
+        balance += incoming - outgoing;
+        txRows.push({date:finDate(t),type:t.salaryPayment?'SALARY PAYOUT':t.type,reference:t.reference||t.id||'',
+          description:t.description||t.payee||'',department:t.department||'',payee:t.payee||'',
+          cashReceived:incoming,cashPaidOut:outgoing,balanceAfter:balance});
+      });
+      const pendingValue = pendingReqs.reduce((n,r)=>n+(Number(r.grandTotal)||0),0);
+      const narrative = [
+        `${label} covers ${from} to ${to}.`,
+        `Opening balance carried forward: ${finMoney(opening)}.`,
+        `Money received at the office: ${finMoney(received)}.`,
+        `Funds paid out or used: ${finMoney(spent)}.`,
+        `Closing cash balance: ${finMoney(closing)}.`,
+        `${pendingReqs.length} requisitions are still pending, with a submitted value of ${finMoney(pendingValue)}.`,
+        `${carriedReqs.length} pending requisitions were carried forward from before this period.`,
+        `${salaryPaid ? 'Recorded salary payouts in this period: '+finMoney(salaryPaid)+'. ' : ''}${unpaidRows.length} employee-month salary item(s) are not marked paid in the selected period.`
+      ].join(' ');
+      return {from,to,label,opening,received,spent,closing,pendingValue,pendingReqs,carriedReqs,rejectedReqs,reqRows,txRows,salaryRows,unpaidRows,salaryPaid,narrative};
+    }
+
+    let finCurrentReport = null, finReturnRole = 'admin';
+    function finEnsurePanel() {
+      if (document.getElementById('financial-report-page')) return;
+      document.body.insertAdjacentHTML('beforeend', `
+        <section id="financial-report-page" style="display:none;position:fixed;inset:0;z-index:250000;background:#f1f5f9;color:#111827;overflow:auto">
+          <header style="position:sticky;top:0;z-index:2;background:#173f66;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <strong style="font-size:1.08rem">Financial Report Centre</strong>
+            <div><span id="financial-report-role" style="margin-right:12px"></span><button class="nav-btn" type="button" onclick="closeFinancialReports()">Close</button></div>
+          </header>
+          <main style="max-width:1450px;margin:auto;padding:18px">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px">
+              <button class="nav-btn" type="button" onclick="generateFinancialPreset('weekly')">Weekly Report</button>
+              <button class="nav-btn" type="button" onclick="generateFinancialPreset('monthly')">Monthly Report</button>
+              <button class="nav-btn" type="button" onclick="generateFinancialPreset('annual')">Annual Report</button>
+            </div>
+            <section style="background:white;border:1px solid #dbe3ec;border-radius:10px;padding:14px;margin-bottom:14px">
+              <h3 style="margin:0 0 10px">Generate Report From / To</h3>
+              <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
+                <label>From date<input type="date" id="financial-from" style="display:block;padding:8px"></label>
+                <label>To date<input type="date" id="financial-to" style="display:block;padding:8px"></label>
+                <button class="btn-save" type="button" onclick="generateFinancialCustom()">Generate Report</button>
+              </div>
+            </section>
+            <div id="financial-report-output"></div>
+          </main>
+        </section>`);
+    }
+
+    window.openFinancialReports = function(role) {
+      finReturnRole = ['admin','tech','director'].includes(role) ? role : 'admin';
+      finEnsurePanel();
+      document.getElementById('financial-report-role').textContent = finReturnRole.toUpperCase() + ' VIEW';
+      document.getElementById('financial-report-page').style.display = 'block';
+      const p = finPeriod('weekly');
+      document.getElementById('financial-from').value = p.from;
+      document.getElementById('financial-to').value = p.to;
+      generateFinancialPreset('weekly');
+    };
+    window.closeFinancialReports = function() {
+      const panel = document.getElementById('financial-report-page');
+      if (panel) panel.style.display = 'none';
+      if (finReturnRole === 'director') {
+        document.getElementById('login-view').style.display = 'flex';
+      } else if (finReturnRole === 'admin') {
+        const admin = document.getElementById('admin-view'); if (admin) admin.style.display = 'block';
+      } else {
+        const tech = document.getElementById('tech-view'); if (tech) tech.style.display = 'block';
+      }
+    };
+    window.generateFinancialPreset = function(kind) {
+      const p = finPeriod(kind);
+      document.getElementById('financial-from').value = p.from;
+      document.getElementById('financial-to').value = p.to;
+      finRender(finBuild(p.from,p.to,p.label));
+    };
+    window.generateFinancialCustom = function() {
+      const from = document.getElementById('financial-from').value, to = document.getElementById('financial-to').value;
+      if (!from || !to || from > to) { alert('Please enter a valid From and To date range.'); return; }
+      finRender(finBuild(from,to,'Custom Financial Report'));
+    };
+
+    function finRender(r) {
+      finCurrentReport = r;
+      const metric = (name,value) => `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:9px;padding:12px"><small style="color:#64748b;font-weight:700">${name}</small><div style="font-size:1.2rem;font-weight:800;margin-top:5px">${finMoney(value)}</div></div>`;
+      const table = (heads,rows,empty) => `<div style="overflow:auto"><table class="excel-table" style="min-width:800px;width:100%"><thead><tr>${heads.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(v=>`<td>${finEsc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
+      const tx = r.txRows.map(x=>[x.date,x.type,x.reference,x.description,x.payee,finMoney(x.cashReceived),finMoney(x.cashPaidOut),finMoney(x.balanceAfter)]);
+      const req = r.reqRows.map(x=>[x.date,x.requisition,x.department,x.requestedBy,x.purpose,finMoney(x.requestedAmount),x.cashStatus,finMoney(x.fundsUsed),finMoney(x.fundsRemaining)]);
+      const salaries = r.salaryRows.map(x=>[x.month,x.employee,finMoney(x.amount),x.status,x.paidDate]);
+      const unpaid = r.unpaidRows.map(x=>[x.month,x.employee,finMoney(x.amount),x.status]);
+      const carry = r.carriedReqs.map(x=>`${x.cashId||'Requisition'} — ${x.department||'Department'} — ${finMoney(x.grandTotal)} — ${x.date||'No date'}`);
+      const pending = r.pendingReqs.map(x=>`${x.cashId||'Requisition'} — ${x.department||'Department'} — ${finMoney(x.grandTotal)} — ${x.date||'No date'}`);
+      document.getElementById('financial-report-output').innerHTML = `
+        <section style="background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:15px">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+            <div><h2 style="margin:0">${finEsc(r.label)}</h2><p style="margin:5px 0">${r.from} to ${r.to}</p></div>
+            <button class="btn-export-excel" type="button" onclick="downloadFinancialExcel()">Download Excel (.xlsx)</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:15px 0">
+            ${metric('Opening / carry forward',r.opening)}${metric('Money received',r.received)}${metric('Funds used / paid out',r.spent)}${metric('Remaining cash balance',r.closing)}${metric('Pending requisitions',r.pendingValue)}${metric('Salaries paid in period',r.salaryPaid)}
+          </div>
+          <h3>AI-assisted financial summary</h3><p style="background:#f8fafc;padding:12px;border-radius:8px;line-height:1.6">${finEsc(r.narrative)}</p>
+          <p><b>Pending requisitions:</b> ${r.pendingReqs.length}. <b>Carried forward from earlier periods:</b> ${r.carriedReqs.length}. <b>Unpaid salary entries:</b> ${r.unpaidRows.length}.</p>
+          <h3>Pending payments carried forward</h3><ul>${(carry.length?carry:['No earlier pending requisitions were found.']).map(x=>`<li>${finEsc(x)}</li>`).join('')}</ul>
+          <h3>All pending requisitions</h3><ul>${(pending.length?pending:['No pending requisitions.']).map(x=>`<li>${finEsc(x)}</li>`).join('')}</ul>
+          <h3>Cash received and payments made</h3>${table(['Date','Type','Reference','Purpose / Description','Payee','Cash In','Cash Out','Balance After'],tx,'No cash transactions in this period.')}
+          <h3>Requisitions and use of funds</h3>${table(['Date','Requisition','Department','Requested By','Purpose / Items','Amount','Status','Funds Used','Funds Remaining'],req,'No requisitions recorded up to this date.')}
+          <h3>Salary payment register</h3>${table(['Month','Employee','Amount','Status','Paid Date'],salaries,'No salary payouts marked paid for this period.')}
+          <h3>Unpaid salaries</h3>${table(['Month','Employee','Amount Due','Status'],unpaid,'All salary entries in this period are marked paid.')}
+        </section>`;
+    }
+
+    window.downloadFinancialExcel = function() {
+      const r = finCurrentReport;
+      if (!r) { alert('Generate a financial report first.'); return; }
+      if (typeof XLSX === 'undefined') { alert('Excel export library is unavailable. Please check the internet connection and try again.'); return; }
+      const wb = XLSX.utils.book_new();
+      const summary = [
+        ['GRACE MINISTRIES MISSION — EXPLOITS CENTRE'],[r.label],[`Period: ${r.from} to ${r.to}`],[],
+        ['Financial Summary','Amount (ZMW)'],['Opening / Carry Forward',r.opening],['Money Received',r.received],
+        ['Funds Used / Paid Out',r.spent],['Closing / Remaining Balance',r.closing],
+        ['Pending Requisitions',r.pendingValue],['Salary Paid in Period',r.salaryPaid],
+        ['Pending Requisition Count',r.pendingReqs.length],['Carried Forward Requisitions',r.carriedReqs.length],
+        ['Unpaid Salary Entries',r.unpaidRows.length],[],['AI-assisted Summary',r.narrative]
+      ];
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'Summary');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.txRows),'Cash Transactions');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.reqRows),'Requisitions');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.salaryRows),'Salary Payments');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.unpaidRows),'Unpaid Salaries');
+      XLSX.writeFile(wb,`Financial_Report_${r.from}_to_${r.to}.xlsx`);
+    };
+
+    async function finRecordSalaryPayment(emp, ym, key, register) {
+      const amount = calculateBenefits(emp,ym).net;
+      if (amount > getCashBalance() + 0.000001) {
+        await showAppMessage(`There is not enough office cash to pay ${emp.name}. Available cash: ${cashMoney(getCashBalance())}.`, 'Insufficient Cash');
+        return false;
+      }
+      const tx = {id:'SALARY-'+ym+'-'+Date.now(),type:'PAYOUT',date:SYSTEM_TODAY_STR,createdAt:new Date().toISOString(),
+        amount,reference:'PAYROLL-'+ym,description:`Salary paid to ${emp.name} — ${ym}`,payee:emp.name,
+        salaryPayment:true,payrollMonth:ym,employeeName:emp.name};
+      cashTransactions.push(tx);
+      if (!saveCashTransactions()) { cashTransactions.pop(); return false; }
+      register[key] = {paid:true,amount,paidAt:new Date().toISOString(),employeeName:emp.name,month:ym,transactionId:tx.id};
+      finSaveSalary(register);
+      return true;
+    }
+
+    window.markSalaryPaid = async function(index) {
+      const emp = employees[index]; if (!emp) return;
+      const ym = getSelectedPayrollYm(), register = finReadSalary(), key = finSalaryKey(ym,emp);
+      if (register[key]?.paid) { await showAppMessage(`${emp.name} is already marked paid for ${ym}.`,'Already Paid'); return; }
+      const ok = await showAppConfirm(`Confirm that ${finMoney(calculateBenefits(emp,ym).net)} has been paid to ${emp.name} for ${ym}? This will create a cashbook payout and include it in financial reports.`, 'Confirm Salary Payment');
+      if (!ok) return;
+      if (await finRecordSalaryPayment(emp,ym,key,register)) {
+        renderPayrollTable();
+        if (typeof renderCashRegister === 'function') renderCashRegister();
+        if (finCurrentReport) finRender(finBuild(finCurrentReport.from,finCurrentReport.to,finCurrentReport.label));
+      }
+    };
+
+    window.payAllEmployeesForMonth = async function() {
+      const ym = getSelectedPayrollYm(), register = finReadSalary();
+      const unpaid = employees.filter(emp => !register[finSalaryKey(ym,emp)]?.paid);
+      const total = unpaid.reduce((n,emp)=>n+calculateBenefits(emp,ym).net,0);
+      if (!unpaid.length) { await showAppMessage(`All employees are already marked paid for ${ym}.`,'Payroll Complete'); return; }
+      if (total > getCashBalance() + 0.000001) {
+        await showAppMessage(`Cannot pay all employees. Total required: ${finMoney(total)}; office cash available: ${finMoney(getCashBalance())}. No payments have been recorded.`, 'Insufficient Cash');
+        return;
+      }
+      const ok = await showAppConfirm(`Pay all ${unpaid.length} remaining employee(s) for ${ym}? Total: ${finMoney(total)}. Each employee will receive an individual cashbook payout record.`, 'Confirm Payed All');
+      if (!ok) return;
+      const added = [];
+      try {
+        unpaid.forEach((emp,i) => {
+          const amount = calculateBenefits(emp,ym).net;
+          const tx = {id:'SALARY-'+ym+'-'+Date.now()+'-'+i,type:'PAYOUT',date:SYSTEM_TODAY_STR,
+            createdAt:new Date(Date.now()+i).toISOString(),amount,reference:'PAYROLL-'+ym,
+            description:`Salary paid to ${emp.name} — ${ym}`,payee:emp.name,salaryPayment:true,
+            payrollMonth:ym,employeeName:emp.name};
+          cashTransactions.push(tx); added.push(tx);
+          register[finSalaryKey(ym,emp)] = {paid:true,amount,paidAt:new Date().toISOString(),employeeName:emp.name,month:ym,transactionId:tx.id};
+        });
+        if (!saveCashTransactions()) { cashTransactions.splice(cashTransactions.length-added.length,added.length); return; }
+        finSaveSalary(register);
+        renderPayrollTable();
+        if (typeof renderCashRegister === 'function') renderCashRegister();
+        if (finCurrentReport) finRender(finBuild(finCurrentReport.from,finCurrentReport.to,finCurrentReport.label));
+        await showAppMessage(`All ${unpaid.length} employees have been marked paid for ${ym}. Each salary has been entered as a separate cashbook payout.`, 'Payroll Updated');
+      } catch (err) {
+        cashTransactions.splice(cashTransactions.length-added.length,added.length);
+        saveCashTransactions();
+        throw err;
+      }
+    };
+
+    // Populate the added payroll status column every time the existing payroll
+    // renderer runs; preserve all original salary calculations and payslips.
+    const finOriginalRenderPayroll = renderPayrollTable;
+    renderPayrollTable = function() {
+      finOriginalRenderPayroll();
+      const ym = getSelectedPayrollYm(), register = finReadSalary();
+      employees.forEach((emp,index) => {
+        const cell = document.getElementById(`salary-status-${index}`);
+        if (!cell) return;
+        const paid = !!register[finSalaryKey(ym,emp)]?.paid;
+        cell.innerHTML = paid
+          ? '<strong style="color:#15803d">PAID</strong>'
+          : `<button type="button" class="btn-save" style="padding:5px 8px" onclick="markSalaryPaid(${index})">Payed Out</button><div style="font-size:.72rem;color:#b91c1c">Not paid</div>`;
+      });
+    };
+
+    // Admin Reports opens the existing department-report view and adds a
+    // Financial Report card alongside the department cards.
+    const finOriginalOpenAdminReports = window.openAdminReports || openAdminReports;
+    window.openAdminReports = function() {
+      finOriginalOpenAdminReports();
+      const grid = document.getElementById('department-reports-grid');
+      if (grid && !document.getElementById('admin-financial-report-card')) {
+        const card = document.createElement('button');
+        card.id = 'admin-financial-report-card'; card.type = 'button';
+        card.className = 'department-password-card';
+        card.innerHTML = '<strong>Financial Report</strong><span>Weekly, monthly, annual and custom-date financial reports · Download Excel</span>';
+        card.addEventListener('click', () => window.openFinancialReports('admin'));
+        grid.appendChild(card);
+      }
+    };
+
+    // Allow the Director to sign in through the new dropdown option. The same
+    // password setup convention as other departments is respected.
+    const finLoginForm = document.getElementById('loginForm');
+    finLoginForm.addEventListener('submit', async function(e) {
+      if (document.getElementById('department').value !== 'financial_report') return;
+      e.preventDefault();
+      const hash = readDepartmentPasswordHashes().financial_report;
+      const password = document.getElementById('department-password').value;
+      if (hash) {
+        try {
+          if (await hashDepartmentPassword(password) !== hash) {
+            await showAppMessage('Incorrect Financial Report password.','Login Failed');
+            return;
+          }
+        } catch (err) { await showAppMessage(err.message || 'Unable to verify password.','Login Failed'); return; }
+      }
+      document.getElementById('department-password').value = '';
+      document.getElementById('login-view').style.display = 'none';
+      window.openFinancialReports('director');
+    }, true);
+
+    // Expose the same report centre from the Tech portal without affecting its
+    // normal department-report workflow.
+    window.openTechFinancialReports = () => window.openFinancialReports('tech');
+
+</script>
 
 <script id="events-centre-module">
 (()=>{'use strict';
