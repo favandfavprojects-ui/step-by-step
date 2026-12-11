@@ -7843,13 +7843,6 @@
       XLSX.writeFile(wb,`Office_Cashbook_${SYSTEM_TODAY_STR||'Export'}.xlsx`);
     }
 
-    // Clear the requested registers on startup (local records and cloud-synced keys).
-    // Requisition Register data also populates the Requisition Cash Control register.
-    requisitions = [];
-    saveRequisitions();
-    cashTransactions = [];
-    saveCashTransactions();
-
     // Initialize tables on page load
     const initialMonthInput = document.getElementById('payroll-month');
     if (initialMonthInput) {
@@ -8093,6 +8086,38 @@
           const response = await fetch(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`);
           if (!response.ok) throw new Error(`Firebase read failed (${response.status})`);
           const cloudData = await response.json();
+
+          // One-time reset of the Requisition Register and Office Cashbook registers.
+          // The marker prevents clearing any new entries on subsequent app launches.
+          const resetMarker = 'gec_requisition_cashbook_reset_20261211_v1';
+          if (localStorage.getItem(resetMarker) !== 'done') {
+            const emptyRegisters = {
+              gec_requisitions_v2: [],
+              gec_cash_transactions_v1: []
+            };
+            applyingRemote = true;
+            try {
+              Object.keys(emptyRegisters).forEach(key => {
+                originalSetItem.call(localStorage, key, '[]');
+                lastLocalRecords[key] = [];
+                lastCloudValues[key] = '[]';
+                if (key === 'gec_requisitions_v2') requisitions = [];
+                if (key === 'gec_cash_transactions_v1') cashTransactions = [];
+                if (cloudData && typeof cloudData === 'object') cloudData[key] = [];
+              });
+            } finally {
+              applyingRemote = false;
+            }
+            for (const key of Object.keys(emptyRegisters)) {
+              const resetResponse = await fetch(cloudUrl(key), {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: '[]'
+              });
+              if (!resetResponse.ok) throw new Error(`Firebase register reset failed (${resetResponse.status})`);
+            }
+            originalSetItem.call(localStorage, resetMarker, 'done');
+          }
 
           if (cloudData && typeof cloudData === 'object') {
             applyRemoteData(cloudData);
