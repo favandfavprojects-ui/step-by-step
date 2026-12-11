@@ -4848,6 +4848,66 @@
       document.getElementById('view-member-modal').classList.add('show');
     }
 
+
+    /* Shared professional workbook styling for every Excel export in the portal. */
+    function applyProfessionalExcelStyle(ws, options = {}) {
+      if (!ws || !ws['!ref'] || typeof XLSX === 'undefined') return;
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      const titleRows = options.titleRows || [0, 1];
+      const headerRow = Number.isInteger(options.headerRow) ? options.headerRow : 2;
+      const navy = '1E4E79', orange = 'ED7D31', borderColor = 'D6DEE8';
+      const thin = {
+        top:{style:'thin',color:{rgb:borderColor}}, bottom:{style:'thin',color:{rgb:borderColor}},
+        left:{style:'thin',color:{rgb:borderColor}}, right:{style:'thin',color:{rgb:borderColor}}
+      };
+      const titleStyle = {font:{name:'Aptos',sz:16,bold:true,color:{rgb:'FFFFFF'}},
+        fill:{fgColor:{rgb:navy}},alignment:{horizontal:'center',vertical:'center'}};
+      const subtitleStyle = {font:{name:'Aptos',sz:11,bold:true,color:{rgb:'243247'}},
+        fill:{fgColor:{rgb:'EAF0F7'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},
+        border:{bottom:{style:'thin',color:{rgb:'B8C7D9'}}}};
+      const headerStyle = {font:{name:'Aptos',sz:10,bold:true,color:{rgb:'FFFFFF'}},
+        fill:{fgColor:{rgb:orange}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:thin};
+      const moneyFmt = '"ZMW " #,##0.00;[Red]("ZMW " #,##0.00)';
+      for (let r=range.s.r;r<=range.e.r;r++) {
+        for (let c=range.s.c;c<=range.e.c;c++) {
+          const ref=XLSX.utils.encode_cell({r,c}), cell=ws[ref];
+          if (!cell) continue;
+          if (titleRows.includes(r)) {
+            cell.s = r===titleRows[0] ? titleStyle : subtitleStyle;
+          } else if (r===headerRow) {
+            cell.s = headerStyle;
+          } else if (r>headerRow) {
+            const fill = {fgColor:{rgb:(r-headerRow)%2===0?'F2F6FA':'FFFFFF'}};
+            const isNum = typeof cell.v === 'number';
+            cell.s = {font:{name:'Aptos',sz:10,color:{rgb:'243247'}},fill,
+              alignment:{vertical:'center',horizontal:isNum?'right':'left',wrapText:!!options.wrapText},
+              border:thin};
+            if (isNum && options.currencyColumns && options.currencyColumns.includes(c)) cell.s.numFmt=moneyFmt;
+            else if (isNum && options.numberFormat) cell.s.numFmt=options.numberFormat;
+          }
+        }
+      }
+      const colCount=range.e.c-range.s.c+1;
+      if (!ws['!cols'] || !ws['!cols'].length) {
+        ws['!cols']=Array.from({length:colCount},(_,c)=>({wch:(options.widths&&options.widths[c])||18}));
+      } else if (options.widths) {
+        ws['!cols']=options.widths.map((w,i)=>({wch:w||ws['!cols'][i]?.wch||18}));
+      }
+      const heights=[];
+      for(let r=range.s.r;r<=range.e.r;r++){
+        heights[r]=titleRows.includes(r)?(r===titleRows[0]?30:24):(r===headerRow?32:21);
+      }
+      ws['!rows']=heights.map(h=>({hpt:h}));
+      ws['!freeze']={xSplit:0,ySplit:headerRow+1};
+      if (range.e.r>=headerRow && range.e.r>headerRow) {
+        ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:headerRow,c:range.s.c},e:{r:range.e.r,c:range.e.c}})};
+      }
+      if (options.mergeTitles !== false) {
+        ws['!merges']=(ws['!merges']||[]).filter(m=>!titleRows.some(r=>m.s.r===r&&m.e.r===r));
+        titleRows.forEach(r=>ws['!merges'].push({s:{r,c:range.s.c},e:{r,c:range.e.c}}));
+      }
+    }
+
     /* Export Church Membership Register to Clean Styled Excel (.xlsx) */
     function downloadChurchMembersExcel() {
       if (typeof XLSX === 'undefined') {
@@ -4928,6 +4988,7 @@
       });
 
       const ws = XLSX.utils.aoa_to_sheet(rows);
+      applyProfessionalExcelStyle(ws, {headerRow:2, widths:[6,28,20,36,28]});
 
       ws['!merges'] = [
         {s: {r: 0, c: 0}, e: {r: 0, c: 4}},
@@ -6118,6 +6179,7 @@
       });
 
       const ws = XLSX.utils.aoa_to_sheet(rows);
+      applyProfessionalExcelStyle(ws, {headerRow:2, currencyColumns:[5,6,7], widths:[6,24,18,18,18,18,18,22]});
 
       ws['!merges'] = [
         {s: {r: 0, c: 0}, e: {r: 0, c: 7}},
@@ -6331,6 +6393,7 @@
       ]);
 
       const ws = XLSX.utils.aoa_to_sheet(rows);
+      applyProfessionalExcelStyle(ws, {headerRow:2, currencyColumns:[3,4,5,6,7,8,9], widths:[6,24,30,18,18,18,16,16,18,19]});
       const totalRowIndex = rows.length - 1;
 
       ws['!merges'] = [
@@ -7570,12 +7633,214 @@
         </body></html>`);
       win.document.close();
     }
+    /* Export the complete Office Cashbook & Requisition Cash Control as a
+       professionally formatted Excel workbook (summary + both registers). */
     function downloadCashExcel() {
-      const rows = [['Date','Type','Reference','Department / Payee','Description','Funding Requisition','Reimbursement From','Reimbursement To','Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)']];
-      let balance = 0;
-      cashTransactions.slice().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))).forEach(tx=>{ const incoming=tx.type==='RECEIPT'?Number(tx.amount)||0:0; const outgoing=tx.type==='PAYOUT'?Number(tx.amount)||0:0; balance+=incoming-outgoing; rows.push([tx.date||'',tx.type,tx.reference||tx.id||'',tx.payee||'',tx.description||'',tx.fundingRequisitionId||'',tx.fromRequisitionId||'',tx.toRequisitionId||'',incoming,outgoing,balance]); });
-      const csv = rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
-      const blob = new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='Office_Cashbook.csv'; a.click(); URL.revokeObjectURL(url);
+      if (typeof XLSX === 'undefined' || !XLSX.utils || !XLSX.writeFile) {
+        showAppMessage('Excel export library is unavailable. Please check your internet connection and try again.', 'Export Unavailable');
+        return;
+      }
+
+      const navy = '1E4E79';
+      const orange = 'ED7D31';
+      const paleBlue = 'D9EAF7';
+      const paleOrange = 'FCE4D6';
+      const paleGreen = 'E2F0D9';
+      const paleRed = 'FCE4D6';
+      const paleGrey = 'F2F2F2';
+      const border = {
+        top: {style:'thin', color:{rgb:'D1D5DB'}},
+        bottom: {style:'thin', color:{rgb:'D1D5DB'}},
+        left: {style:'thin', color:{rgb:'D1D5DB'}},
+        right: {style:'thin', color:{rgb:'D1D5DB'}}
+      };
+      const moneyFormat = '"ZMW " #,##0.00;[Red]("ZMW " #,##0.00)';
+      const styles = {
+        title: {font:{name:'Calibri',sz:16,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:navy}},alignment:{horizontal:'center',vertical:'center'}},
+        subtitle: {font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},fill:{fgColor:{rgb:'EAF0F6'}},alignment:{horizontal:'center',vertical:'center'}},
+        section: {font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:navy}},alignment:{horizontal:'left',vertical:'center'}},
+        header: {font:{name:'Calibri',sz:10,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:orange}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border},
+        text: {font:{name:'Calibri',sz:10,color:{rgb:'1F2937'}},alignment:{vertical:'center'},border},
+        number: {font:{name:'Calibri',sz:10,color:{rgb:'1F2937'}},alignment:{horizontal:'right',vertical:'center'},numFmt:moneyFormat,border},
+        total: {font:{name:'Calibri',sz:10,bold:true,color:{rgb:'1E293B'}},fill:{fgColor:{rgb:paleBlue}},alignment:{vertical:'center'},border:{...border,top:{style:'medium',color:{rgb:'8EA9DB'}}}},
+        metricLabel: {font:{name:'Calibri',sz:10,bold:true,color:{rgb:'475569'}},fill:{fgColor:{rgb:'F1F5F9'}},alignment:{vertical:'center'},border},
+        metricValue: {font:{name:'Calibri',sz:12,bold:true,color:{rgb:'1E4E79'}},fill:{fgColor:{rgb:'FFFFFF'}},alignment:{horizontal:'right',vertical:'center'},numFmt:moneyFormat,border}
+      };
+
+      const sortedTx = cashTransactions.slice().sort((a,b)=>
+        String(a.createdAt || a.date || '').localeCompare(String(b.createdAt || b.date || ''))
+      );
+      const totals = getCashTotals();
+      const balanceNow = getCashBalance();
+      const pendingReqs = requisitions.filter(r => !r.cashStatus || r.cashStatus === 'PENDING');
+      const pendingValue = pendingReqs.reduce((sum,r)=>sum+(Number(r.grandTotal)||0),0);
+      const approvedReqs = requisitions.filter(r => r.cashStatus === 'APPROVED');
+      const rejectedReqs = requisitions.filter(r => r.cashStatus === 'REJECTED');
+
+      function decorateSheet(ws, columnWidths, titleEndCol, subtitle, headerRow, dataStartRow, dataEndRow, numericCols=[]) {
+        const lastCol = titleEndCol;
+        ws['!merges'] = [
+          {s:{r:0,c:0},e:{r:0,c:lastCol}},
+          {s:{r:1,c:0},e:{r:1,c:lastCol}}
+        ];
+        ws['!cols'] = columnWidths.map(w => ({wch:w}));
+        ws['!rows'] = [{hpt:30},{hpt:22},{hpt:8},{hpt:24},...Array(Math.max(0,dataEndRow-dataStartRow+1)).fill({hpt:21})];
+        ws['!freeze'] = {xSplit:0,ySplit:headerRow+1};
+        ws['!autofilter'] = {ref:XLSX.utils.encode_range({s:{r:headerRow,c:0},e:{r:dataEndRow,c:lastCol}})};
+        for (let c=0;c<=lastCol;c++) {
+          const a = XLSX.utils.encode_cell({r:0,c});
+          const b = XLSX.utils.encode_cell({r:1,c});
+          if (c===0) {
+            ws[a] = {v:'GRACE MINISTRIES MISSION, EXPLOITS CENTRE',t:'s',s:styles.title};
+            ws[b] = {v:subtitle,t:'s',s:styles.subtitle};
+          }
+          const h = XLSX.utils.encode_cell({r:headerRow,c});
+          if (ws[h]) ws[h].s = styles.header;
+        }
+        for (let r=dataStartRow;r<=dataEndRow;r++) {
+          for (let c=0;c<=lastCol;c++) {
+            const ref = XLSX.utils.encode_cell({r,c});
+            if (!ws[ref]) continue;
+            const base = numericCols.includes(c) ? styles.number : styles.text;
+            ws[ref].s = {...base,fill:{fgColor:{rgb:r%2===0?'F3F6FA':'FFFFFF'}}};
+          }
+        }
+      }
+
+      // 1. Executive cash position and activity summary.
+      const summaryRows = [
+        ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
+        ['OFFICE CASHBOOK & REQUISITION CASH CONTROL — FINANCIAL SUMMARY'],
+        [],
+        ['CASH POSITION','AMOUNT (ZMW)'],
+        ['Cash currently in office',balanceNow],
+        ['Total cash received',totals.received],
+        ['Total cash paid out',totals.paid],
+        ['Requisitions awaiting cash',pendingValue],
+        [],
+        ['REQUISTION CONTROL','COUNT / VALUE'],
+        ['Total requisitions',requisitions.length],
+        ['Cash received / approved',approvedReqs.length],
+        ['Awaiting cash decision',pendingReqs.length],
+        ['Rejected',rejectedReqs.length],
+        ['Awaiting cash — total value',pendingValue],
+        [],
+        ['TRANSACTION ACTIVITY','COUNT'],
+        ['Total cash transactions',sortedTx.length],
+        ['Cash receipts',sortedTx.filter(x=>x.type==='RECEIPT').length],
+        ['Cash payouts',sortedTx.filter(x=>x.type==='PAYOUT').length],
+        ['Fund reallocations / transfers',sortedTx.filter(x=>x.type==='TRANSFER').length]
+      ];
+      const summary = XLSX.utils.aoa_to_sheet(summaryRows);
+      summary['!merges'] = [
+        {s:{r:0,c:0},e:{r:0,c:1}},
+        {s:{r:1,c:0},e:{r:1,c:1}}
+      ];
+      summary['!cols'] = [{wch:38},{wch:24}];
+      summary['!rows'] = [{hpt:30},{hpt:24},{hpt:9},{hpt:24},...Array(17).fill({hpt:22})];
+      summary['!freeze'] = {xSplit:0,ySplit:4};
+      ['A1','A2'].forEach((a,i)=>summary[a].s=i===0?styles.title:styles.subtitle);
+      ['A4','B4','A10','B10','A17','B17'].forEach(a=>{if(summary[a])summary[a].s=styles.header;});
+      [4,5,6,7,14].forEach(r=>{['A','B'].forEach(col=>{const a=col+(r+1);if(summary[a])summary[a].s=col==='A'?styles.metricLabel:styles.metricValue;});});
+      for(let r=10;r<=13;r++){if(summary['A'+(r+1)])summary['A'+(r+1)].s=styles.text;if(summary['B'+(r+1)])summary['B'+(r+1)].s=styles.metricValue;}
+      for(let r=17;r<=20;r++){if(summary['A'+(r+1)])summary['A'+(r+1)].s=styles.text;if(summary['B'+(r+1)])summary['B'+(r+1)].s=styles.metricValue;}
+      summary['!ref'] = 'A1:B21';
+
+      // 2. Requisition cash decision and funds-control register.
+      const reqRows = [[
+        '#','Requisition ID','Requisition Date','Department','Requested By','Purpose / Items',
+        'Requested Amount (ZMW)','Cash Status','Decision Date','Funds Used / Awaiting Reimbursement (ZMW)',
+        'Funds Remaining (ZMW)'
+      ]];
+      requisitions.forEach((req,i)=>{
+        const status=req.cashStatus||'PENDING';
+        reqRows.push([
+          i+1,req.cashId||'',req.date||'',req.department||'',req.requestedBy||'',
+          cashRequisitionPurpose(req),Number(req.grandTotal)||0,
+          status==='APPROVED'?'CASH RECEIVED':status==='REJECTED'?'REJECTED':'AWAITING CASH',
+          req.cashDecisionDate||'',
+          status==='APPROVED'?getRequisitionOutstandingReimbursement(req):0,
+          status==='APPROVED'?getRequisitionFundsAvailable(req):0
+        ]);
+      });
+      const reqWs = XLSX.utils.aoa_to_sheet([
+        ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
+        ['OFFICE CASHBOOK & REQUISITION CASH CONTROL — REQUISITION REGISTER'],
+        [],
+        ...reqRows
+      ]);
+      const reqLastDataRow = reqRows.length+2;
+      decorateSheet(reqWs,[7,22,16,22,22,42,20,20,16,27,22],10,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — REQUISITION REGISTER',3,4,reqLastDataRow,[6,9,10]);
+      reqWs['!autofilter']={ref:`A4:K${Math.max(3,reqLastDataRow)}`};
+      if(requisitions.length){
+        const r=reqLastDataRow+1;
+        reqWs[XLSX.utils.encode_cell({r,c:0})]={v:'TOTAL',t:'s',s:styles.total};
+        reqWs[XLSX.utils.encode_cell({r,c:5})]={v:'TOTAL REQUISITION VALUE',t:'s',s:styles.total};
+        [6,9,10].forEach(c=>{
+          const value=requisitions.reduce((sum,req)=>sum+(c===6?(Number(req.grandTotal)||0):c===9?(req.cashStatus==='APPROVED'?getRequisitionOutstandingReimbursement(req):0):(req.cashStatus==='APPROVED'?getRequisitionFundsAvailable(req):0)),0);
+          reqWs[XLSX.utils.encode_cell({r,c})]={v:value,t:'n',s:styles.total};
+          reqWs[XLSX.utils.encode_cell({r,c})].z=moneyFormat;
+        });
+        reqWs['!ref']=`A1:K${r+1}`;
+        reqWs['!rows'][r]={hpt:24};
+      } else {
+        reqWs['!ref']='A1:K4';
+      }
+
+      // 3. Chronological cash receipts, payouts and internal fund transfers.
+      const txRows = [[
+        '#','Transaction Date','Transaction Type','Reference / Voucher','Department / Payee',
+        'Description / Purpose','Funding Requisition','Reimbursement From','Reimbursement To',
+        'Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)'
+      ]];
+      let runningBalance=0;
+      sortedTx.forEach((tx,i)=>{
+        const incoming=tx.type==='RECEIPT'?(Number(tx.amount)||0):0;
+        const outgoing=tx.type==='PAYOUT'?(Number(tx.amount)||0):0;
+        runningBalance+=incoming-outgoing;
+        const req=tx.type==='RECEIPT'?requisitions.find(r=>r.cashId===tx.requisitionId):null;
+        txRows.push([
+          i+1,tx.date||'',tx.type||'',tx.reference||tx.id||'',
+          tx.payee||(req?req.department||'':'')||'',
+          tx.description||'',tx.fundingRequisitionId||'',tx.fromRequisitionId||'',
+          tx.toRequisitionId||'',incoming,outgoing,runningBalance
+        ]);
+      });
+      const txWs = XLSX.utils.aoa_to_sheet([
+        ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
+        ['OFFICE CASHBOOK & REQUISITION CASH CONTROL — CASH TRANSACTION REGISTER'],
+        [],
+        ...txRows
+      ]);
+      const txLastDataRow=txRows.length+2;
+      decorateSheet(txWs,[7,16,18,24,25,42,22,22,22,18,18,21],11,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — CASH TRANSACTION REGISTER',3,4,txLastDataRow,[9,10,11]);
+      txWs['!autofilter']={ref:`A4:L${Math.max(3,txLastDataRow)}`};
+      if(sortedTx.length){
+        const r=txLastDataRow+1;
+        txWs[XLSX.utils.encode_cell({r,c:0})]={v:'TOTAL',t:'s',s:styles.total};
+        txWs[XLSX.utils.encode_cell({r,c:5})]={v:'TOTAL CASH MOVEMENT',t:'s',s:styles.total};
+        const sumIn=sortedTx.reduce((s,x)=>s+(x.type==='RECEIPT'?(Number(x.amount)||0):0),0);
+        const sumOut=sortedTx.reduce((s,x)=>s+(x.type==='PAYOUT'?(Number(x.amount)||0):0),0);
+        [[9,sumIn],[10,sumOut],[11,runningBalance]].forEach(([c,v])=>{
+          txWs[XLSX.utils.encode_cell({r,c})]={v,t:'n',s:styles.total,z:moneyFormat};
+        });
+        txWs['!ref']=`A1:L${r+1}`;
+        txWs['!rows'][r]={hpt:24};
+      } else {
+        txWs['!ref']='A1:L4';
+      }
+
+      const wb=XLSX.utils.book_new();
+      wb.Props={
+        Title:'Office Cashbook & Requisition Cash Control',
+        Subject:'Cash position, requisition approvals and transaction register',
+        Author:'Grace Ministries Mission, Exploits Centre',
+        CreatedDate:new Date()
+      };
+      XLSX.utils.book_append_sheet(wb,summary,'Cash Summary');
+      XLSX.utils.book_append_sheet(wb,reqWs,'Requisition Control');
+      XLSX.utils.book_append_sheet(wb,txWs,'Cash Transactions');
+      XLSX.writeFile(wb,`Office_Cashbook_${SYSTEM_TODAY_STR||'Export'}.xlsx`);
     }
 
     // Initialize tables on page load
@@ -8368,29 +8633,46 @@
 
   function exportDepartmentReportExcel() {
     if (!activeDepartmentReport) return;
+    if (typeof XLSX === 'undefined' || !XLSX.utils || !XLSX.writeFile) {
+      showAppMessage('Excel export library is unavailable. Please check your internet connection and try again.', 'Export Unavailable');
+      return;
+    }
     const report = activeDepartmentReport.report;
     const visitors = Array.isArray(report.visitorDetails) ? report.visitorDetails : [];
-    const reportData = [{
-      Date: report.date, 'Report Type': report.reportType, Service: report.serviceType || '',
-      Men: number(report.men), Women: number(report.women), Visitors: number(report.visitors),
-      'Total Attendance': number(report.totalAttendance) || attendanceTotal(report.men, report.women, report.visitors),
-      'AI Executive Summary': report.aiSummary || '', 'Raw Notes': report.rawNotes || '', Status: report.status || 'Saved'
-    }];
-    if (window.XLSX?.utils) {
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(reportData), 'Report');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(visitors.map(v => ({
-        'Full Name': v.name || '', 'Phone Number': v.phone || '', 'Physical Address': v.address || '', Notes: v.notes || ''
-      }))), 'Visitors');
-      XLSX.writeFile(wb, `${report.reportType || 'Department'}-Report-${report.date || 'export'}.xlsx`);
-    } else {
-      const csv = [Object.keys(reportData[0]).join(','), Object.values(reportData[0]).map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')].join('\r\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob); const a = document.createElement('a');
-      a.href = url; a.download = 'department-report.csv'; a.click(); URL.revokeObjectURL(url);
-    }
-  }
+    const attendance = [
+      ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
+      [`${report.reportType || 'DEPARTMENT'} REPORT — ${report.date || ''}`],
+      [`Service: ${report.serviceType || 'N/A'}   |   Status: ${report.status || 'Saved'}`],
+      [],
+      ['ATTENDANCE SUMMARY','COUNT'],
+      ['Men',number(report.men)],['Women',number(report.women)],['Visitors',number(report.visitors)],
+      ['Total Attendance',number(report.totalAttendance)||attendanceTotal(report.men,report.women,report.visitors)],
+      [],
+      ['AI EXECUTIVE SUMMARY',report.aiSummary||''],
+      ['RAW NOTES',report.rawNotes||'']
+    ];
+    const wb=XLSX.utils.book_new();
+    const reportWs=XLSX.utils.aoa_to_sheet(attendance);
+    applyProfessionalExcelStyle(reportWs,{headerRow:4,titleRows:[0,1,2],widths:[34,70],mergeTitles:false});
+    reportWs['!merges']=[{s:{r:0,c:0},e:{r:0,c:1}},{s:{r:1,c:0},e:{r:1,c:1}},{s:{r:2,c:0},e:{r:2,c:1}},{s:{r:10,c:0},e:{r:10,c:1}},{s:{r:11,c:0},e:{r:11,c:1}}];
+    [10,11].forEach(r=>{const c=reportWs[`A${r+1}`];if(c)c.s={font:{name:'Aptos',sz:10,bold:true,color:{rgb:'1E4E79'}},fill:{fgColor:{rgb:'EAF0F7'}},alignment:{vertical:'center',wrapText:true}};});
+    reportWs['!rows'][10]={hpt:54}; reportWs['!rows'][11]={hpt:54};
+    XLSX.utils.book_append_sheet(wb,reportWs,'Report Summary');
 
+    const visitorRows=[
+      ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
+      ['VISITOR REGISTER'],
+      [`Department Report Date: ${report.date || ''}`],
+      [],
+      ['#','Full Name','Phone Number','Physical Address','Notes'],
+      ...visitors.map((v,i)=>[i+1,v.name||'',v.phone||'',v.address||'',v.notes||''])
+    ];
+    const visitorWs=XLSX.utils.aoa_to_sheet(visitorRows);
+    applyProfessionalExcelStyle(visitorWs,{headerRow:4,titleRows:[0,1,2],widths:[7,28,20,38,42]});
+    XLSX.utils.book_append_sheet(wb,visitorWs,'Visitors');
+    wb.Props={Title:'Department Report',Author:'Grace Ministries Mission, Exploits Centre',Subject:'Department attendance and visitor report'};
+    XLSX.writeFile(wb,`${(report.reportType||'Department').replace(/[^a-z0-9_-]/gi,'_')}-Report-${report.date||'export'}.xlsx`);
+  }
   async function generateDepartmentRollup(kind, departmentId = selectedReportsDepartment || activeMinistryId || ministryConfig()[0]?.id, periodValue = '') {
     const dept = ministryById(departmentId);
     if (!dept || !['monthly', 'annual'].includes(kind)) return;
@@ -8811,23 +9093,68 @@
     }
 
     window.downloadFinancialExcel = function() {
-      const r = finCurrentReport;
-      if (!r) { alert('Generate a financial report first.'); return; }
-      if (typeof XLSX === 'undefined') { alert('Excel export library is unavailable. Please check the internet connection and try again.'); return; }
-      const wb = XLSX.utils.book_new();
-      const summary = [
-        ['GRACE MINISTRIES MISSION — EXPLOITS CENTRE'],[r.label],[`Period: ${r.from} to ${r.to}`],[],
-        ['Financial Summary','Amount (ZMW)'],['Opening / Carry Forward',r.opening],['Money Received',r.received],
-        ['Funds Used / Paid Out',r.spent],['Closing / Remaining Balance',r.closing],
-        ['Pending Requisitions',r.pendingValue],['Salary Paid in Period',r.salaryPaid],
-        ['Pending Requisition Count',r.pendingReqs.length],['Carried Forward Requisitions',r.carriedReqs.length],
-        ['Unpaid Salary Entries',r.unpaidRows.length],[],['AI-assisted Summary',r.narrative]
+      const r=finCurrentReport;
+      if(!r){alert('Generate a financial report first.');return;}
+      if(typeof XLSX==='undefined'||!XLSX.utils||!XLSX.writeFile){alert('Excel export library is unavailable. Please check the internet connection and try again.');return;}
+      const wb=XLSX.utils.book_new();
+      const summary=[
+        ['GRACE MINISTRIES MISSION — EXPLOITS CENTRE'],
+        [r.label||'FINANCIAL REPORT'],
+        [`REPORTING PERIOD: ${r.from} TO ${r.to}`],
+        [],
+        ['FINANCIAL SUMMARY','AMOUNT (ZMW)'],
+        ['Opening / Carry Forward',Number(r.opening)||0],
+        ['Money Received',Number(r.received)||0],
+        ['Funds Used / Paid Out',Number(r.spent)||0],
+        ['Closing / Remaining Balance',Number(r.closing)||0],
+        ['Pending Requisitions',Number(r.pendingValue)||0],
+        ['Salary Paid in Period',Number(r.salaryPaid)||0],
+        ['Pending Requisition Count',r.pendingReqs.length],
+        ['Carried Forward Requisitions',r.carriedReqs.length],
+        ['Unpaid Salary Entries',r.unpaidRows.length],
+        [],
+        ['AI-ASSISTED FINANCIAL SUMMARY'],
+        [r.narrative||'']
       ];
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'Summary');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.txRows),'Cash Transactions');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.reqRows),'Requisitions');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.salaryRows),'Salary Payments');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.unpaidRows),'Unpaid Salaries');
+      const summaryWs=XLSX.utils.aoa_to_sheet(summary);
+      applyProfessionalExcelStyle(summaryWs,{headerRow:4,titleRows:[0,1,2],widths:[38,72],mergeTitles:false});
+      summaryWs['!merges']=[{s:{r:0,c:0},e:{r:0,c:1}},{s:{r:1,c:0},e:{r:1,c:1}},{s:{r:2,c:0},e:{r:2,c:1}},{s:{r:15,c:0},e:{r:15,c:1}},{s:{r:16,c:0},e:{r:16,c:1}}];
+      [5,6,7,8,9,10].forEach(row=>{const c=summaryWs[`B${row+1}`];if(c){c.s={font:{name:'Aptos',sz:10,bold:true,color:{rgb:'1E4E79'}},fill:{fgColor:{rgb:'F2F6FA'}},alignment:{horizontal:'right'},numFmt:'"ZMW " #,##0.00;[Red]("ZMW " #,##0.00)',border:{bottom:{style:'thin',color:{rgb:'D6DEE8'}}}};}});
+      summaryWs['A16'].s={font:{name:'Aptos',sz:10,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E4E79'}}};
+      summaryWs['A17'].s={font:{name:'Aptos',sz:10,color:{rgb:'243247'}},fill:{fgColor:{rgb:'F2F6FA'}},alignment:{vertical:'top',wrapText:true}};
+      summaryWs['!rows'][16]={hpt:90};
+      XLSX.utils.book_append_sheet(wb,summaryWs,'Summary');
+
+      function addRegister(name,title,headers,rows,widths,currencyIndexes=[]) {
+        const aoa=[['GRACE MINISTRIES MISSION — EXPLOITS CENTRE'],[title],[`REPORTING PERIOD: ${r.from} TO ${r.to}`],[],headers,...rows];
+        const ws=XLSX.utils.aoa_to_sheet(aoa);
+        applyProfessionalExcelStyle(ws,{headerRow:4,titleRows:[0,1,2],widths});
+        const endRow=4+rows.length;
+        for(let row=5;row<=endRow;row++){
+          currencyIndexes.forEach(col=>{
+            const cell=ws[XLSX.utils.encode_cell({r:row,c:col})];
+            if(cell&&typeof cell.v==='number')cell.s={...(cell.s||{}),numFmt:'"ZMW " #,##0.00;[Red]("ZMW " #,##0.00)'};
+          });
+        }
+        XLSX.utils.book_append_sheet(wb,ws,name);
+      }
+      addRegister('Cash Transactions','CASH TRANSACTION REGISTER',
+        ['Date','Type','Reference','Description','Payee','Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)'],
+        r.txRows.map(x=>[x.date||'',x.type||'',x.reference||'',x.description||'',x.payee||'',Number(x.cashReceived)||0,Number(x.cashPaidOut)||0,Number(x.balanceAfter)||0]),
+        [16,16,22,42,24,18,18,22],[5,6,7]);
+      addRegister('Requisitions','REQUISITION & FUNDS CONTROL',
+        ['Date','Requisition','Department','Requested By','Purpose / Items','Amount (ZMW)','Status','Funds Used (ZMW)','Funds Remaining (ZMW)'],
+        r.reqRows.map(x=>[x.date||'',x.requisition||'',x.department||'',x.requestedBy||'',x.purpose||'',Number(x.requestedAmount)||0,x.cashStatus||'',Number(x.fundsUsed)||0,Number(x.fundsRemaining)||0]),
+        [16,22,22,22,40,18,20,20,22],[5,7,8]);
+      addRegister('Salary Payments','SALARY PAYMENT REGISTER',
+        ['Payroll Month','Employee','Amount (ZMW)','Payment Status','Paid Date'],
+        r.salaryRows.map(x=>[x.month||'',x.employee||'',Number(x.amount)||0,x.status||'',x.paidDate||'']),
+        [18,28,20,20,18],[2]);
+      addRegister('Unpaid Salaries','OUTSTANDING SALARY REGISTER',
+        ['Payroll Month','Employee','Amount Due (ZMW)','Payment Status'],
+        r.unpaidRows.map(x=>[x.month||'',x.employee||'',Number(x.amount)||0,x.status||'']),
+        [18,28,22,20],[2]);
+      wb.Props={Title:'Grace Ministries Financial Report',Author:'Grace Ministries Mission, Exploits Centre',Subject:`Financial report ${r.from} to ${r.to}`};
       XLSX.writeFile(wb,`Financial_Report_${r.from}_to_${r.to}.xlsx`);
     };
 
