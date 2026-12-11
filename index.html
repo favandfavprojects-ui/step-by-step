@@ -7641,205 +7641,113 @@
         return;
       }
 
-      const navy = '1E4E79';
-      const orange = 'ED7D31';
-      const paleBlue = 'D9EAF7';
-      const paleOrange = 'FCE4D6';
-      const paleGreen = 'E2F0D9';
-      const paleRed = 'FCE4D6';
-      const paleGrey = 'F2F2F2';
-      const border = {
-        top: {style:'thin', color:{rgb:'D1D5DB'}},
-        bottom: {style:'thin', color:{rgb:'D1D5DB'}},
-        left: {style:'thin', color:{rgb:'D1D5DB'}},
-        right: {style:'thin', color:{rgb:'D1D5DB'}}
-      };
-      const moneyFormat = '"ZMW " #,##0.00;[Red]("ZMW " #,##0.00)';
-      const styles = {
-        title: {font:{name:'Calibri',sz:16,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:navy}},alignment:{horizontal:'center',vertical:'center'}},
-        subtitle: {font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},fill:{fgColor:{rgb:'EAF0F6'}},alignment:{horizontal:'center',vertical:'center'}},
-        section: {font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:navy}},alignment:{horizontal:'left',vertical:'center'}},
-        header: {font:{name:'Calibri',sz:10,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:orange}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border},
-        text: {font:{name:'Calibri',sz:10,color:{rgb:'1F2937'}},alignment:{vertical:'center'},border},
-        number: {font:{name:'Calibri',sz:10,color:{rgb:'1F2937'}},alignment:{horizontal:'right',vertical:'center'},numFmt:moneyFormat,border},
-        total: {font:{name:'Calibri',sz:10,bold:true,color:{rgb:'1E293B'}},fill:{fgColor:{rgb:paleBlue}},alignment:{vertical:'center'},border:{...border,top:{style:'medium',color:{rgb:'8EA9DB'}}}},
-        metricLabel: {font:{name:'Calibri',sz:10,bold:true,color:{rgb:'475569'}},fill:{fgColor:{rgb:'F1F5F9'}},alignment:{vertical:'center'},border},
-        metricValue: {font:{name:'Calibri',sz:12,bold:true,color:{rgb:'1E4E79'}},fill:{fgColor:{rgb:'FFFFFF'}},alignment:{horizontal:'right',vertical:'center'},numFmt:moneyFormat,border}
-      };
-
-      const sortedTx = cashTransactions.slice().sort((a,b)=>
-        String(a.createdAt || a.date || '').localeCompare(String(b.createdAt || b.date || ''))
-      );
-      const totals = getCashTotals();
-      const balanceNow = getCashBalance();
-      const pendingReqs = requisitions.filter(r => !r.cashStatus || r.cashStatus === 'PENDING');
-      const pendingValue = pendingReqs.reduce((sum,r)=>sum+(Number(r.grandTotal)||0),0);
-      const approvedReqs = requisitions.filter(r => r.cashStatus === 'APPROVED');
-      const rejectedReqs = requisitions.filter(r => r.cashStatus === 'REJECTED');
-
-      function decorateSheet(ws, columnWidths, titleEndCol, subtitle, headerRow, dataStartRow, dataEndRow, numericCols=[]) {
-        const lastCol = titleEndCol;
-        ws['!merges'] = [
-          {s:{r:0,c:0},e:{r:0,c:lastCol}},
-          {s:{r:1,c:0},e:{r:1,c:lastCol}}
-        ];
-        ws['!cols'] = columnWidths.map(w => ({wch:w}));
-        ws['!rows'] = [{hpt:30},{hpt:22},{hpt:8},{hpt:24},...Array(Math.max(0,dataEndRow-dataStartRow+1)).fill({hpt:21})];
-        ws['!freeze'] = {xSplit:0,ySplit:headerRow+1};
-        ws['!autofilter'] = {ref:XLSX.utils.encode_range({s:{r:headerRow,c:0},e:{r:dataEndRow,c:lastCol}})};
-        for (let c=0;c<=lastCol;c++) {
-          const a = XLSX.utils.encode_cell({r:0,c});
-          const b = XLSX.utils.encode_cell({r:1,c});
-          if (c===0) {
-            ws[a] = {v:'GRACE MINISTRIES MISSION, EXPLOITS CENTRE',t:'s',s:styles.title};
-            ws[b] = {v:subtitle,t:'s',s:styles.subtitle};
-          }
-          const h = XLSX.utils.encode_cell({r:headerRow,c});
-          if (ws[h]) ws[h].s = styles.header;
-        }
-        for (let r=dataStartRow;r<=dataEndRow;r++) {
-          for (let c=0;c<=lastCol;c++) {
-            const ref = XLSX.utils.encode_cell({r,c});
-            if (!ws[ref]) continue;
-            const base = numericCols.includes(c) ? styles.number : styles.text;
-            ws[ref].s = {...base,fill:{fgColor:{rgb:r%2===0?'F3F6FA':'FFFFFF'}}};
-          }
-        }
-      }
-
-      // 1. Executive cash position and activity summary.
-      const summaryRows = [
-        ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
-        ['OFFICE CASHBOOK & REQUISITION CASH CONTROL — FINANCIAL SUMMARY'],
-        [],
-        ['CASH POSITION','AMOUNT (ZMW)'],
-        ['Cash currently in office',balanceNow],
-        ['Total cash received',totals.received],
-        ['Total cash paid out',totals.paid],
-        ['Requisitions awaiting cash',pendingValue],
-        [],
-        ['REQUISTION CONTROL','COUNT / VALUE'],
-        ['Total requisitions',requisitions.length],
-        ['Cash received / approved',approvedReqs.length],
-        ['Awaiting cash decision',pendingReqs.length],
-        ['Rejected',rejectedReqs.length],
-        ['Awaiting cash — total value',pendingValue],
-        [],
-        ['TRANSACTION ACTIVITY','COUNT'],
-        ['Total cash transactions',sortedTx.length],
-        ['Cash receipts',sortedTx.filter(x=>x.type==='RECEIPT').length],
-        ['Cash payouts',sortedTx.filter(x=>x.type==='PAYOUT').length],
-        ['Fund reallocations / transfers',sortedTx.filter(x=>x.type==='TRANSFER').length]
-      ];
-      const summary = XLSX.utils.aoa_to_sheet(summaryRows);
-      summary['!merges'] = [
-        {s:{r:0,c:0},e:{r:0,c:1}},
-        {s:{r:1,c:0},e:{r:1,c:1}}
-      ];
-      summary['!cols'] = [{wch:38},{wch:24}];
-      summary['!rows'] = [{hpt:30},{hpt:24},{hpt:9},{hpt:24},...Array(17).fill({hpt:22})];
-      summary['!freeze'] = {xSplit:0,ySplit:4};
-      ['A1','A2'].forEach((a,i)=>summary[a].s=i===0?styles.title:styles.subtitle);
-      ['A4','B4','A10','B10','A17','B17'].forEach(a=>{if(summary[a])summary[a].s=styles.header;});
-      [4,5,6,7,14].forEach(r=>{['A','B'].forEach(col=>{const a=col+(r+1);if(summary[a])summary[a].s=col==='A'?styles.metricLabel:styles.metricValue;});});
-      for(let r=10;r<=13;r++){if(summary['A'+(r+1)])summary['A'+(r+1)].s=styles.text;if(summary['B'+(r+1)])summary['B'+(r+1)].s=styles.metricValue;}
-      for(let r=17;r<=20;r++){if(summary['A'+(r+1)])summary['A'+(r+1)].s=styles.text;if(summary['B'+(r+1)])summary['B'+(r+1)].s=styles.metricValue;}
-      summary['!ref'] = 'A1:B21';
-
-      // 2. Requisition cash decision and funds-control register.
-      // Columns follow the user's requested Excel layout exactly.
-      const reqRows = [[
-        '#','Requisition Date','Department','Requested By','Purpose / Items',
-        'Amount','Cash Status','Decision Date','Funds Used','Funds Remaining','Action'
-      ]];
-      requisitions.forEach((req,i)=>{
+      const navy='1E293B', orange='ED7D31', green='217346', red='C00000',
+            pale='F3F6FA', white='FFFFFF', borderColor='D9D9D9';
+      const moneyFormat='"K" #,##0.00;[Red]("K" #,##0.00)';
+      const border={top:{style:'thin',color:{rgb:borderColor}},bottom:{style:'thin',color:{rgb:borderColor}},left:{style:'thin',color:{rgb:borderColor}},right:{style:'thin',color:{rgb:borderColor}}};
+      const titleStyle={font:{name:'Calibri',sz:15,bold:true,color:{rgb:navy}},alignment:{horizontal:'center',vertical:'center'}};
+      const sectionStyle={font:{name:'Calibri',sz:12,bold:true,color:{rgb:navy}},alignment:{horizontal:'center',vertical:'center'}};
+      const headerStyle={font:{name:'Calibri',sz:10,bold:true,color:{rgb:white}},fill:{fgColor:{rgb:orange}},alignment:{horizontal:'left',vertical:'center',wrapText:true},border};
+      const bodyStyle={font:{name:'Calibri',sz:10,color:{rgb:'1F2937'}},alignment:{vertical:'center',wrapText:true},border};
+      const numStyle={...bodyStyle,alignment:{horizontal:'right',vertical:'center'},numFmt:moneyFormat};
+      const metricLabelStyle={font:{name:'Calibri',sz:9,bold:true,color:{rgb:'6B7280'}},fill:{fgColor:{rgb:'F8FAFC'}},alignment:{horizontal:'left',vertical:'center'},border};
+      const metricValueStyle={font:{name:'Calibri',sz:13,bold:true,color:{rgb:green}},fill:{fgColor:{rgb:white}},alignment:{horizontal:'left',vertical:'center'},numFmt:moneyFormat,border};
+      const reqHeaders=['#','Requisition Date','Department','Requested By','Purpose / Items','Amount','Cash Status','Decision Date','Funds Used','Funds Remaining','Action'];
+      const txHeaders=['#','Date','Type','Reference','Description / Payee','Cash In','Cash Out','Balance After','Receipt'];
+      const reqData=requisitions.map((req,i)=>{
         const status=req.cashStatus||'PENDING';
-        const statusLabel=status==='APPROVED'?'CASH RECEIVED':status==='REJECTED'?'REJECTED':'AWAITING CASH';
-        const actionLabel=status==='PENDING'?'Approve / Reject':status==='APPROVED'?'Paid Out':'Decision Recorded';
-        reqRows.push([
-          i+1,req.date||'',req.department||'',req.requestedBy||'',
-          cashRequisitionPurpose(req),Number(req.grandTotal)||0,
-          statusLabel,req.cashDecisionDate||'',
-          status==='APPROVED'?getRequisitionOutstandingReimbursement(req):0,
+        return [i+1,req.date||'',req.department||'',req.requestedBy||'',cashRequisitionPurpose(req),
+          Number(req.grandTotal)||0,status==='APPROVED'?'CASH RECEIVED':status==='REJECTED'?'REJECTED':'AWAITING CASH',
+          req.cashDecisionDate||'',status==='APPROVED'?getRequisitionOutstandingReimbursement(req):0,
           status==='APPROVED'?getRequisitionFundsAvailable(req):0,
-          actionLabel
-        ]);
+          status==='PENDING'?'Approve / Reject':status==='APPROVED'?'Paid Out':'Decision Recorded'];
       });
-      const reqWs = XLSX.utils.aoa_to_sheet([
-        ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
-        ['OFFICE CASHBOOK & REQUISITION CASH CONTROL — REQUISITION REGISTER'],
-        [],
-        ...reqRows
-      ]);
-      const reqLastDataRow = reqRows.length+2;
-      decorateSheet(reqWs,[7,16,22,22,42,18,20,16,18,20,22],10,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — REQUISITION REGISTER',3,4,reqLastDataRow,[5,8,9]);
-      reqWs['!autofilter']={ref:`A4:K${Math.max(3,reqLastDataRow)}`};
-      if(requisitions.length){
-        const r=reqLastDataRow+1;
-        reqWs[XLSX.utils.encode_cell({r,c:0})]={v:'TOTAL',t:'s',s:styles.total};
-        reqWs[XLSX.utils.encode_cell({r,c:4})]={v:'TOTAL REQUISITION VALUE',t:'s',s:styles.total};
-        [5,8,9].forEach(c=>{
-          const value=requisitions.reduce((sum,req)=>sum+(c===5?(Number(req.grandTotal)||0):c===8?(req.cashStatus==='APPROVED'?getRequisitionOutstandingReimbursement(req):0):(req.cashStatus==='APPROVED'?getRequisitionFundsAvailable(req):0)),0);
-          reqWs[XLSX.utils.encode_cell({r,c})]={v:value,t:'n',s:styles.total};
-          reqWs[XLSX.utils.encode_cell({r,c})].z=moneyFormat;
-        });
-        reqWs['!ref']=`A1:K${r+1}`;
-        reqWs['!rows'][r]={hpt:24};
-      } else {
-        reqWs['!ref']='A1:K4';
-      }
+      let balance=0;
+      const txData=sortedTx.map((tx,i)=>{
+        const cashIn=tx.type==='RECEIPT'?(Number(tx.amount)||0):0;
+        const cashOut=tx.type==='PAYOUT'?(Number(tx.amount)||0):0;
+        balance+=cashIn-cashOut;
+        return [i+1,tx.date||'',tx.type==='RECEIPT'?'CASH RECEIVED':tx.type==='TRANSFER'?'REQUISITION REIMBURSEMENT':tx.temporaryUse?'TEMPORARY FUNDS USE':'CASH PAYOUT',
+          tx.reference||tx.id||'',tx.description||tx.payee||'',cashIn,cashOut,balance,
+          tx.receiptNumber||tx.receiptNo||tx.reference||tx.id||''];
+      });
 
-      // 3. Cashbook transactions in the requested column order.
-      const txRows = [[
-        'Type','Reference','Description / Payee','Cash In','Cash Out','Balance After','Receipt number'
-      ]];
-      let runningBalance=0;
-      sortedTx.forEach((tx)=>{
-        const incoming=tx.type==='RECEIPT'?(Number(tx.amount)||0):0;
-        const outgoing=tx.type==='PAYOUT'?(Number(tx.amount)||0):0;
-        runningBalance+=incoming-outgoing;
-        const typeLabel=tx.type==='RECEIPT'?'CASH RECEIVED':tx.type==='TRANSFER'?'REQUISITION REIMBURSEMENT':tx.temporaryUse?'TEMPORARY FUNDS USE':'CASH PAYOUT';
-        txRows.push([
-          typeLabel,tx.reference||tx.id||'',
-          tx.description||tx.payee||'',
-          incoming,outgoing,runningBalance,
-          tx.receiptNumber||tx.receiptNo||tx.reference||tx.id||''
-        ]);
-      });
-      const txWs = XLSX.utils.aoa_to_sheet([
-        ['GRACE MINISTRIES MISSION, EXPLOITS CENTRE'],
-        ['OFFICE CASHBOOK & REQUISITION CASH CONTROL — CASH TRANSACTION REGISTER'],
-        [],
-        ...txRows
-      ]);
-      const txLastDataRow=txRows.length+2;
-      decorateSheet(txWs,[27,24,42,18,18,21,24],6,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — CASH TRANSACTION REGISTER',3,4,txLastDataRow,[3,4,5]);
-      txWs['!autofilter']={ref:`A4:G${Math.max(3,txLastDataRow)}`};
-      if(sortedTx.length){
-        const r=txLastDataRow+1;
-        txWs[XLSX.utils.encode_cell({r,c:0})]={v:'TOTAL',t:'s',s:styles.total};
-        txWs[XLSX.utils.encode_cell({r,c:2})]={v:'TOTAL CASH MOVEMENT',t:'s',s:styles.total};
-        const sumIn=sortedTx.reduce((s,x)=>s+(x.type==='RECEIPT'?(Number(x.amount)||0):0),0);
-        const sumOut=sortedTx.reduce((s,x)=>s+(x.type==='PAYOUT'?(Number(x.amount)||0):0),0);
-        [[3,sumIn],[4,sumOut],[5,runningBalance]].forEach(([c,v])=>{
-          txWs[XLSX.utils.encode_cell({r,c})]={v,t:'n',s:styles.total,z:moneyFormat};
-        });
-        txWs['!ref']=`A1:G${r+1}`;
-        txWs['!rows'][r]={hpt:24};
-      } else {
-        txWs['!ref']='A1:G4';
+      // Single dashboard-style worksheet modeled on the on-screen cash control register.
+      const rows=[];
+      rows.push(['OFFICE CASHBOOK & REQUISITION CASH CONTROL']);
+      rows.push([]);
+      rows.push(['CASH IN OFFICE','','TOTAL CASH RECEIVED','','TOTAL CASH PAID OUT','','AWAITING CASH']);
+      rows.push([balanceNow,'',totals.received,'',totals.paid,'',pendingValue]);
+      rows.push([]);
+      rows.push(['Requisitions — Cash Received / Approval Register']);
+      rows.push(reqHeaders);
+      reqData.forEach(r=>rows.push(r));
+      rows.push([]);
+      rows.push([]);
+      rows.push([]);
+      rows.push([]);
+      rows.push([]);
+      rows.push(['Cash Transactions — Receipts & Payouts']);
+      rows.push(txHeaders);
+      txData.forEach(r=>rows.push(r));
+
+      const ws=XLSX.utils.aoa_to_sheet(rows);
+      const lastRow=rows.length-1;
+      ws['!cols']=[{wch:7},{wch:18},{wch:23},{wch:22},{wch:42},{wch:18},{wch:20},{wch:18},{wch:20},{wch:21},{wch:22}];
+      ws['!rows']=rows.map((_,i)=>({hpt:i===0?30:i===2?24:i===3?30:i===5||i===reqData.length+11?26:i===6||i===reqData.length+12?32:22}));
+      ws['!merges']=[
+        {s:{r:0,c:0},e:{r:0,c:10}},
+        {s:{r:2,c:0},e:{r:2,c:1}},
+        {s:{r:2,c:2},e:{r:2,c:3}},
+        {s:{r:2,c:4},e:{r:2,c:5}},
+        {s:{r:2,c:6},e:{r:2,c:10}},
+        {s:{r:3,c:0},e:{r:3,c:1}},
+        {s:{r:3,c:2},e:{r:3,c:3}},
+        {s:{r:3,c:4},e:{r:3,c:5}},
+        {s:{r:3,c:6},e:{r:3,c:10}},
+        {s:{r:5,c:0},e:{r:5,c:10}}
+      ];
+      const txSectionRow=7+reqData.length+5;
+      ws['!merges'].push({s:{r:txSectionRow,c:0},e:{r:txSectionRow,c:10}});
+      ws['!freeze']={xSplit:0,ySplit:7};
+      ws['!autofilter']={ref:`A7:K${Math.max(7,6+reqData.length)}`};
+      ['A1'].forEach(a=>{if(ws[a])ws[a].s=titleStyle;});
+      for(let c=0;c<=10;c++){
+        const a=XLSX.utils.encode_cell({r:5,c});
+        if(ws[a])ws[a].s=sectionStyle;
+        const reqH=XLSX.utils.encode_cell({r:6,c});
+        if(ws[reqH])ws[reqH].s=headerStyle;
+        const txH=XLSX.utils.encode_cell({r:txSectionRow+1,c});
+        if(ws[txH])ws[txH].s=headerStyle;
       }
+      for(let r=2;r<=3;r++){
+        for(let c=0;c<=10;c++){
+          const a=XLSX.utils.encode_cell({r,c});
+          if(ws[a])ws[a].s=r===2?metricLabelStyle:metricValueStyle;
+        }
+      }
+      for(let r=7;r<7+reqData.length;r++){
+        for(let c=0;c<=10;c++){
+          const a=XLSX.utils.encode_cell({r,c});
+          if(ws[a])ws[a].s=[5,8,9].includes(c)?numStyle:bodyStyle;
+        }
+      }
+      for(let r=txSectionRow+2;r<=txSectionRow+1+txData.length;r++){
+        for(let c=0;c<=10;c++){
+          const a=XLSX.utils.encode_cell({r,c});
+          if(ws[a])ws[a].s=[5,6,7].includes(c)?numStyle:bodyStyle;
+        }
+      }
+      // Add merged section header and style it to match the orange table captions.
+      if(ws[XLSX.utils.encode_cell({r:txSectionRow,c:0})])ws[XLSX.utils.encode_cell({r:txSectionRow,c:0})].s=sectionStyle;
+      ws['!ref']=`A1:K${lastRow}`;
+      ws['!print']= {};
+      ws['!pageSetup']={orientation:'landscape',fitToWidth:1,fitToHeight:0};
+      ws['!margins']={left:0.25,right:0.25,top:0.4,bottom:0.4,header:0.2,footer:0.2};
 
       const wb=XLSX.utils.book_new();
-      wb.Props={
-        Title:'Office Cashbook & Requisition Cash Control',
-        Subject:'Cash position, requisition approvals and transaction register',
-        Author:'Grace Ministries Mission, Exploits Centre',
-        CreatedDate:new Date()
-      };
-      XLSX.utils.book_append_sheet(wb,summary,'Cash Summary');
-      XLSX.utils.book_append_sheet(wb,reqWs,'Requisition Control');
-      XLSX.utils.book_append_sheet(wb,txWs,'Cash Transactions');
+      wb.Props={Title:'Office Cashbook & Requisition Cash Control',Subject:'Dashboard cashbook and requisition register',Author:'Grace Ministries Mission, Exploits Centre',CreatedDate:new Date()};
+      XLSX.utils.book_append_sheet(wb,ws,'Office Cash Control');
       XLSX.writeFile(wb,`Office_Cashbook_${SYSTEM_TODAY_STR||'Export'}.xlsx`);
     }
 
