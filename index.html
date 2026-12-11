@@ -2178,6 +2178,49 @@
 @media(max-width:760px){.mail-layout{grid-template-columns:1fr}.mail-sidebar{display:flex;gap:5px;overflow:auto;padding:8px;border-right:0;border-bottom:1px solid #e1e7ef}.mail-compose{min-width:125px;width:auto;margin:0}.mail-folder{white-space:nowrap;width:auto;padding:10px}.mail-account{display:none}.mail-main{padding:12px}.mail-heading{align-items:flex-start;flex-direction:column}.mail-top{padding:10px 12px}.mail-brand{font-size:.98rem}.chat-thread{min-height:72vh}.chat-messages{max-height:calc(100vh - 320px);padding:12px}.chat-bubble{max-width:88%}.chat-thread-head{align-items:flex-start;flex-direction:column}.chat-call-stage{grid-template-columns:1fr}.chat-call-stage video{max-height:38vh}.chat-compose-row{align-items:stretch}.chat-send{padding:10px}.mail-top-actions span{display:none}}
 </style>
 
+
+<style id="employee-register-only-refresh">
+  :root { --employee-navy:#173b5e; --employee-orange:#ed8736; --employee-bg:#f3f6fa; }
+  body { background:var(--employee-bg); }
+  #login-view { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:linear-gradient(135deg,#102b45,#245b86); }
+  #login-view .login-container { width:min(430px,100%); padding:34px; border:1px solid #dbe5ef; border-radius:18px; background:#fff; box-shadow:0 24px 70px #071b2f45; }
+  #login-view h2 { color:var(--employee-navy); font-size:1.65rem; margin:0 0 24px; }
+  #login-view .login-container:before { content:"GRACE MINISTRIES MISSION"; display:block; margin-bottom:8px; color:var(--employee-orange); font-size:.75rem; font-weight:800; letter-spacing:.12em; }
+  #login-view .login-container:after { content:"EMPLOYEE REGISTER"; display:block; margin-top:18px; color:#8291a2; font-size:.72rem; font-weight:700; letter-spacing:.12em; text-align:center; }
+  #admin-view header { background:linear-gradient(110deg,#102f4a,#1e5278); box-shadow:0 4px 18px #102f4a22; }
+  #admin-view header .brand { font-weight:800; letter-spacing:.02em; }
+  #admin-view header nav { display:flex; align-items:center; gap:10px; }
+  #admin-view header nav .nav-btn { background:#ffffff18; border:1px solid #ffffff38; color:#fff; border-radius:8px; padding:10px 16px; }
+  #admin-view header nav .nav-btn.active { background:#fff; color:var(--employee-navy); }
+  #admin-view main { max-width:1500px; margin:26px auto; padding:0 22px 36px; }
+  #admin-view main > :not(#admin-employee-register-sheet) { display:none !important; }
+  #admin-employee-register-sheet { display:block !important; overflow:hidden; border:1px solid #dce5ee; border-radius:14px; background:#fff; box-shadow:0 8px 28px #173b5e12; }
+  #admin-employee-register-sheet .excel-toolbar { padding:17px 20px; background:#fff; border-bottom:1px solid #e7edf3; }
+  #admin-employee-register-sheet .sheet-meta { color:#526579; font-weight:700; }
+  #admin-employee-register-sheet .btn-export-excel { border:0; border-radius:8px; background:#167b68; color:#fff; padding:11px 17px; font-weight:750; box-shadow:0 3px 8px #167b6828; }
+  #admin-employee-register-sheet .excel-banner { padding:22px 18px 8px; background:#fff; color:#173b5e; font-size:1.22rem; font-weight:850; letter-spacing:.025em; text-align:center; }
+  #admin-employee-register-sheet .excel-subbanner { padding:8px 18px 20px; background:#fff; color:#64748b; font-size:.95rem; font-weight:700; text-align:center; border-bottom:1px solid #e8edf2; }
+  #admin-employee-register-sheet .table-scroll { padding:14px 18px 20px; }
+  #admin-employee-register-sheet .excel-table { width:100%; border-collapse:separate; border-spacing:0; font-size:.91rem; }
+  #admin-employee-register-sheet .excel-table thead th { position:sticky; top:0; padding:13px 12px; background:#ed8736; color:#fff; border:0; border-right:1px solid #ffffff35; font-weight:750; white-space:nowrap; }
+  #admin-employee-register-sheet .excel-table thead th:first-child { border-radius:7px 0 0 0; }
+  #admin-employee-register-sheet .excel-table thead th:last-child { border-radius:0 7px 0 0; }
+  #admin-employee-register-sheet .excel-table tbody td { padding:13px 12px; border-bottom:1px solid #e7edf3; color:#26384a; background:#fff; }
+  #admin-employee-register-sheet .excel-table tbody tr:nth-child(even) td { background:#f5f8fb; }
+  #admin-employee-register-sheet .excel-table tbody tr:hover td { background:#eaf3fa; }
+  #admin-employee-register-sheet .excel-table tbody td.num { font-variant-numeric:tabular-nums; font-weight:650; }
+  #tech-view,#requisitions-view,#self-registration-view,#ministry-department-view,
+  #financial-report-page,#church-calendar-modal,.mail-shell { display:none !important; }
+  @media(max-width:700px) {
+    #admin-view main { margin:14px auto; padding:0 10px 24px; }
+    #admin-view header { padding:12px 14px; }
+    #admin-view header .brand { font-size:1rem; }
+    #admin-employee-register-sheet .excel-toolbar { align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    #admin-employee-register-sheet .table-scroll { padding:8px; }
+    #admin-employee-register-sheet .excel-table { min-width:850px; }
+  }
+</style>
+
 </head>
 
 <body>
@@ -2186,18 +2229,11 @@
   <div id="login-view">
     <div class="login-container">
       <h2>Sign In</h2>
-      <button type="button" class="btn-primary" style="margin:0 0 1rem" onclick="openChurchCalendar()">Church Calendar</button>
       <form id="loginForm">
         <div class="form-group">
           <label for="department">Department</label>
           <select id="department" name="department" required>
-            <option value="" disabled selected>Select department</option>
-            <option value="admin">Admin</option>
-            <option value="tech">Tech</option>
-            <option value="financial_report">Financial Report</option>
-            <option value="requisitions">Requisitions</option>
-            <option value="self_registration">Self Registration</option>
-            <optgroup label="Department Ministries" id="department-ministries-login-options"></optgroup>
+            <option value="admin" selected>Admin</option>
           </select>
         </div>
         <div class="form-group login-password-group" id="login-password-group">
@@ -2216,37 +2252,7 @@
     <header>
       <div class="brand">Admin Portal</div>
       <nav>
-        <button type="button" class="nav-btn" onclick="openDashboard('admin')">Dashboard</button>
-        <button type="button" class="nav-btn" onclick="openSection('admin', 'Cash', this)">Cash</button>
-        <button class="nav-btn active" onclick="openSection('admin', 'Payroll', this)">Payroll</button>
-
-        <!-- Portal Dropdown (Placed between Payroll and Requisition) -->
-        <div class="dropdown">
-          <button type="button" class="nav-btn" id="admin-portal-btn"
-            onclick="toggleDropdown('admin-portal-menu', event)">
-            Portal &#9662;
-          </button>
-          <div class="dropdown-menu" id="admin-portal-menu">
-            <a href="https://www.zamportal.gov.zm" target="_blank" rel="noopener noreferrer" class="dropdown-item"
-              onclick="document.getElementById('admin-portal-menu').classList.remove('show')">ZamPortal</a>
-            <a href="https://society.gsb.gov.zm" target="_blank" rel="noopener noreferrer" class="dropdown-item"
-              onclick="document.getElementById('admin-portal-menu').classList.remove('show')">Society of Registrar</a>
-            <a href="https://icare.napsa.co.zm/home/dashboard" target="_blank" rel="noopener noreferrer" class="dropdown-item"
-              onclick="document.getElementById('admin-portal-menu').classList.remove('show')">iCare NAPSA</a>
-            <a href="https://enhima.nhima.co.zm/" target="_blank" rel="noopener noreferrer" class="dropdown-item"
-              onclick="document.getElementById('admin-portal-menu').classList.remove('show')">eNHIMA</a>
-          </div>
-        </div>
-
-        <button class="nav-btn" onclick="openSection('admin', 'Requisition', this)">Requisition</button>
-        <button class="nav-btn" onclick="openSection('admin', 'Secretariat', this)">Secretariat</button>
-        <button class="nav-btn" onclick="openSection('admin', 'Pastors Directory', this)">Pastors Directory</button>
-        <button class="nav-btn" onclick="openSection('admin', 'Employee Register', this)">Employee Register</button>
-        <button class="nav-btn" onclick="openSection('admin', 'Church Register', this)">Church Register</button>
-        <button type="button" class="nav-btn" onclick="openAdminReports()">Reports</button>
-        <button type="button" class="nav-btn" onclick="openChurchCalendar()">Church Calendar</button>
-        <button type="button" class="nav-btn" onclick="openEventsCentre('admin')">Events Centre</button>
-        <button type="button" class="mail-nav-btn" onclick="openChurchMail('admin')" aria-label="Open Department Messages">💬 Messages <span class="header-chat-dot" aria-label="New notification"></span></button>
+        <button type="button" class="nav-btn active" onclick="openSection('admin', 'Employee Register', this)">Employee Register</button>
         <button class="logout-btn" onclick="logout()">Logout</button>
       </nav>
     </header>
@@ -6858,7 +6864,7 @@
         const monthEl = document.getElementById('payroll-month');
         if (monthEl) monthEl.value = SYSTEM_CURRENT_YM;
         onPayrollMonthChange();
-        if (typeof window.openDashboard === 'function') window.openDashboard('admin');
+        openSection('admin', 'Employee Register', document.querySelector('#admin-view header nav .nav-btn'));
       } else if (dept === 'tech') {
         if (techView) techView.style.display = 'block';
         closeTechSettings();
