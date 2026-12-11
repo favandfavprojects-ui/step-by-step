@@ -7843,6 +7843,13 @@
       XLSX.writeFile(wb,`Office_Cashbook_${SYSTEM_TODAY_STR||'Export'}.xlsx`);
     }
 
+    // Clear the requested registers on startup (local records and cloud-synced keys).
+    // Requisition Register data also populates the Requisition Cash Control register.
+    requisitions = [];
+    saveRequisitions();
+    cashTransactions = [];
+    saveCashTransactions();
+
     // Initialize tables on page load
     const initialMonthInput = document.getElementById('payroll-month');
     if (initialMonthInput) {
