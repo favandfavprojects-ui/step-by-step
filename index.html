@@ -7747,20 +7747,22 @@
       summary['!ref'] = 'A1:B21';
 
       // 2. Requisition cash decision and funds-control register.
+      // Columns follow the user's requested Excel layout exactly.
       const reqRows = [[
-        '#','Requisition ID','Requisition Date','Department','Requested By','Purpose / Items',
-        'Requested Amount (ZMW)','Cash Status','Decision Date','Funds Used / Awaiting Reimbursement (ZMW)',
-        'Funds Remaining (ZMW)'
+        '#','Requisition Date','Department','Requested By','Purpose / Items',
+        'Amount','Cash Status','Decision Date','Funds Used','Funds Remaining','Action'
       ]];
       requisitions.forEach((req,i)=>{
         const status=req.cashStatus||'PENDING';
+        const statusLabel=status==='APPROVED'?'CASH RECEIVED':status==='REJECTED'?'REJECTED':'AWAITING CASH';
+        const actionLabel=status==='PENDING'?'Approve / Reject':status==='APPROVED'?'Paid Out':'Decision Recorded';
         reqRows.push([
-          i+1,req.cashId||'',req.date||'',req.department||'',req.requestedBy||'',
+          i+1,req.date||'',req.department||'',req.requestedBy||'',
           cashRequisitionPurpose(req),Number(req.grandTotal)||0,
-          status==='APPROVED'?'CASH RECEIVED':status==='REJECTED'?'REJECTED':'AWAITING CASH',
-          req.cashDecisionDate||'',
+          statusLabel,req.cashDecisionDate||'',
           status==='APPROVED'?getRequisitionOutstandingReimbursement(req):0,
-          status==='APPROVED'?getRequisitionFundsAvailable(req):0
+          status==='APPROVED'?getRequisitionFundsAvailable(req):0,
+          actionLabel
         ]);
       });
       const reqWs = XLSX.utils.aoa_to_sheet([
@@ -7770,14 +7772,14 @@
         ...reqRows
       ]);
       const reqLastDataRow = reqRows.length+2;
-      decorateSheet(reqWs,[7,22,16,22,22,42,20,20,16,27,22],10,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — REQUISITION REGISTER',3,4,reqLastDataRow,[6,9,10]);
+      decorateSheet(reqWs,[7,16,22,22,42,18,20,16,18,20,22],10,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — REQUISITION REGISTER',3,4,reqLastDataRow,[5,8,9]);
       reqWs['!autofilter']={ref:`A4:K${Math.max(3,reqLastDataRow)}`};
       if(requisitions.length){
         const r=reqLastDataRow+1;
         reqWs[XLSX.utils.encode_cell({r,c:0})]={v:'TOTAL',t:'s',s:styles.total};
-        reqWs[XLSX.utils.encode_cell({r,c:5})]={v:'TOTAL REQUISITION VALUE',t:'s',s:styles.total};
-        [6,9,10].forEach(c=>{
-          const value=requisitions.reduce((sum,req)=>sum+(c===6?(Number(req.grandTotal)||0):c===9?(req.cashStatus==='APPROVED'?getRequisitionOutstandingReimbursement(req):0):(req.cashStatus==='APPROVED'?getRequisitionFundsAvailable(req):0)),0);
+        reqWs[XLSX.utils.encode_cell({r,c:4})]={v:'TOTAL REQUISITION VALUE',t:'s',s:styles.total};
+        [5,8,9].forEach(c=>{
+          const value=requisitions.reduce((sum,req)=>sum+(c===5?(Number(req.grandTotal)||0):c===8?(req.cashStatus==='APPROVED'?getRequisitionOutstandingReimbursement(req):0):(req.cashStatus==='APPROVED'?getRequisitionFundsAvailable(req):0)),0);
           reqWs[XLSX.utils.encode_cell({r,c})]={v:value,t:'n',s:styles.total};
           reqWs[XLSX.utils.encode_cell({r,c})].z=moneyFormat;
         });
@@ -7787,23 +7789,21 @@
         reqWs['!ref']='A1:K4';
       }
 
-      // 3. Chronological cash receipts, payouts and internal fund transfers.
+      // 3. Cashbook transactions in the requested column order.
       const txRows = [[
-        '#','Transaction Date','Transaction Type','Reference / Voucher','Department / Payee',
-        'Description / Purpose','Funding Requisition','Reimbursement From','Reimbursement To',
-        'Cash In (ZMW)','Cash Out (ZMW)','Balance After (ZMW)'
+        'Type','Reference','Description / Payee','Cash In','Cash Out','Balance After','Receipt number'
       ]];
       let runningBalance=0;
-      sortedTx.forEach((tx,i)=>{
+      sortedTx.forEach((tx)=>{
         const incoming=tx.type==='RECEIPT'?(Number(tx.amount)||0):0;
         const outgoing=tx.type==='PAYOUT'?(Number(tx.amount)||0):0;
         runningBalance+=incoming-outgoing;
-        const req=tx.type==='RECEIPT'?requisitions.find(r=>r.cashId===tx.requisitionId):null;
+        const typeLabel=tx.type==='RECEIPT'?'CASH RECEIVED':tx.type==='TRANSFER'?'REQUISITION REIMBURSEMENT':tx.temporaryUse?'TEMPORARY FUNDS USE':'CASH PAYOUT';
         txRows.push([
-          i+1,tx.date||'',tx.type||'',tx.reference||tx.id||'',
-          tx.payee||(req?req.department||'':'')||'',
-          tx.description||'',tx.fundingRequisitionId||'',tx.fromRequisitionId||'',
-          tx.toRequisitionId||'',incoming,outgoing,runningBalance
+          typeLabel,tx.reference||tx.id||'',
+          tx.description||tx.payee||'',
+          incoming,outgoing,runningBalance,
+          tx.receiptNumber||tx.receiptNo||tx.reference||tx.id||''
         ]);
       });
       const txWs = XLSX.utils.aoa_to_sheet([
@@ -7813,21 +7813,21 @@
         ...txRows
       ]);
       const txLastDataRow=txRows.length+2;
-      decorateSheet(txWs,[7,16,18,24,25,42,22,22,22,18,18,21],11,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — CASH TRANSACTION REGISTER',3,4,txLastDataRow,[9,10,11]);
-      txWs['!autofilter']={ref:`A4:L${Math.max(3,txLastDataRow)}`};
+      decorateSheet(txWs,[27,24,42,18,18,21,24],6,'OFFICE CASHBOOK & REQUISITION CASH CONTROL — CASH TRANSACTION REGISTER',3,4,txLastDataRow,[3,4,5]);
+      txWs['!autofilter']={ref:`A4:G${Math.max(3,txLastDataRow)}`};
       if(sortedTx.length){
         const r=txLastDataRow+1;
         txWs[XLSX.utils.encode_cell({r,c:0})]={v:'TOTAL',t:'s',s:styles.total};
-        txWs[XLSX.utils.encode_cell({r,c:5})]={v:'TOTAL CASH MOVEMENT',t:'s',s:styles.total};
+        txWs[XLSX.utils.encode_cell({r,c:2})]={v:'TOTAL CASH MOVEMENT',t:'s',s:styles.total};
         const sumIn=sortedTx.reduce((s,x)=>s+(x.type==='RECEIPT'?(Number(x.amount)||0):0),0);
         const sumOut=sortedTx.reduce((s,x)=>s+(x.type==='PAYOUT'?(Number(x.amount)||0):0),0);
-        [[9,sumIn],[10,sumOut],[11,runningBalance]].forEach(([c,v])=>{
+        [[3,sumIn],[4,sumOut],[5,runningBalance]].forEach(([c,v])=>{
           txWs[XLSX.utils.encode_cell({r,c})]={v,t:'n',s:styles.total,z:moneyFormat};
         });
-        txWs['!ref']=`A1:L${r+1}`;
+        txWs['!ref']=`A1:G${r+1}`;
         txWs['!rows'][r]={hpt:24};
       } else {
-        txWs['!ref']='A1:L4';
+        txWs['!ref']='A1:G4';
       }
 
       const wb=XLSX.utils.book_new();
@@ -7842,6 +7842,19 @@
       XLSX.utils.book_append_sheet(wb,txWs,'Cash Transactions');
       XLSX.writeFile(wb,`Office_Cashbook_${SYSTEM_TODAY_STR||'Export'}.xlsx`);
     }
+
+    // Clear the Ushering Reports register so new reports can be entered.
+    // Preserve reports for every other department.
+    (function clearUsheringReportsForFreshStart() {
+      try {
+        const reportsKey = 'gec_department_ministry_reports_v1';
+        const allReports = JSON.parse(localStorage.getItem(reportsKey) || '{}') || {};
+        if (allReports && typeof allReports === 'object' && !Array.isArray(allReports)) {
+          allReports.ushering = [];
+          localStorage.setItem(reportsKey, JSON.stringify(allReports));
+        }
+      } catch (error) { console.warn('Could not clear Ushering reports:', error); }
+    })();
 
     // Initialize tables on page load
     const initialMonthInput = document.getElementById('payroll-month');
@@ -9571,6 +9584,71 @@ function syncLoggedInOffice(){const admin=$('admin-view'),tech=$('tech-view');co
 const roleObserver=new MutationObserver(()=>{syncLoggedInOffice();if($('admin-view')?.style.display==='block'||$('tech-view')?.style.display==='block'){startRealtimeStreams();loadMessages();checkIncomingCall()}});
 ['admin-view','tech-view'].forEach(id=>{const el=$(id);if(el)roleObserver.observe(el,{attributes:true,attributeFilter:['style']})});
 syncLoggedInOffice();startRealtimeStreams();loadMessages();setInterval(()=>{syncLoggedInOffice();if(messageStream&&messageStream.readyState===EventSource.CLOSED){messageStream=null;startRealtimeStreams()}},5000);
+})();
+</script>
+
+
+<style id="universal-document-actions-style">
+  .universal-document-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:12px 0 4px;padding:10px 0;border-top:1px solid #e5e7eb}
+  .universal-document-actions button{border:0;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer;font-size:.9rem}
+  .universal-document-actions .doc-download,.universal-document-actions .doc-save{background:#176b45;color:#fff}
+  .universal-document-actions .doc-print{background:#e8eef5;color:#1f2937}
+  @media print{.universal-document-actions{display:none!important}}
+</style>
+<script id="universal-document-actions">
+(function(){
+  'use strict';
+  function readableName(form){
+    const id=(form.id||'form').replace(/([a-z])([A-Z])/g,'$1-$2').replace(/[^a-z0-9-]+/gi,'-').replace(/^-|-$/g,'');
+    return id||'form';
+  }
+  function cloneFilled(node){
+    const clone=node.cloneNode(true);
+    const originals=node.querySelectorAll('input,textarea,select');
+    const copies=clone.querySelectorAll('input,textarea,select');
+    originals.forEach((el,i)=>{
+      const cp=copies[i]; if(!cp)return;
+      if(el.type==='checkbox'||el.type==='radio'){cp.checked=el.checked;cp.setAttribute('checked',el.checked?'checked':'');if(!el.checked)cp.removeAttribute('checked')}
+      else if(el.tagName==='TEXTAREA'){cp.textContent=el.value}
+      else if(el.tagName==='SELECT'){Array.from(cp.options).forEach((o,j)=>{o.selected=el.options[j]?.selected;if(o.selected)o.setAttribute('selected','selected');else o.removeAttribute('selected')})}
+      else {cp.setAttribute('value',el.value)}
+    });
+    clone.querySelectorAll('button,.universal-document-actions').forEach(el=>el.remove());
+    return clone;
+  }
+  function buildDocument(node,title){
+    const copy=cloneFilled(node);
+    const styles='body{font:13px Arial,sans-serif;color:#1f2937;padding:22px}h1,h2,h3{color:#172554}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}input,textarea,select{font:inherit;max-width:100%}label{font-weight:600}';
+    return '<!doctype html><html><head><meta charset="utf-8"><title>'+title+'</title><style>'+styles+'</style></head><body>'+copy.outerHTML+'</body></html>';
+  }
+  function downloadPDF(node,title,filename){
+    if(typeof window.html2pdf==='function'){
+      const copy=cloneFilled(node);
+      window.html2pdf().set({margin:10,filename:filename+'.pdf',image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(copy).save();
+    }else printDocument(node,title);
+  }
+  function printDocument(node,title){
+    const win=window.open('','_blank');
+    if(!win){alert('Please allow pop-ups to print or save this document.');return;}
+    win.document.open();win.document.write(buildDocument(node,title));win.document.close();
+    win.onload=function(){win.focus();win.print();};
+  }
+  function attach(form){
+    if(!form||form.dataset.documentActionsAttached==='yes')return;
+    if(form.id==='loginForm'||form.id==='department-chat-form')return;
+    form.dataset.documentActionsAttached='yes';
+    const bar=document.createElement('div');bar.className='universal-document-actions';bar.setAttribute('aria-label','Form document actions');
+    const download=document.createElement('button');download.type='button';download.className='doc-download';download.textContent='Download PDF';
+    download.addEventListener('click',()=>downloadPDF(form,readableName(form),readableName(form)));
+    const print=document.createElement('button');print.type='button';print.className='doc-print';print.textContent='Print';
+    print.addEventListener('click',()=>printDocument(form,readableName(form)));
+    const save=document.createElement('button');save.type='button';save.className='doc-save';save.textContent='Save';save.title='Save/submit this form';
+    save.addEventListener('click',()=>{if(typeof form.requestSubmit==='function')form.requestSubmit();else form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});
+    bar.append(download,print,save);form.appendChild(bar);
+  }
+  function attachAll(){document.querySelectorAll('form').forEach(attach)}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attachAll);else attachAll();
+  const observer=new MutationObserver(()=>attachAll());observer.observe(document.body,{childList:true,subtree:true});
 })();
 </script>
 
