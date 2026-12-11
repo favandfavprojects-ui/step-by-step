@@ -1145,6 +1145,20 @@
       cursor: not-allowed;
     }
 
+    .req-amount-words {
+      padding: 0.65rem 0.9rem;
+      border-top: 1px solid #dbeafe;
+      background-color: #f8fafc;
+      color: #1f2937;
+      font-size: 0.85rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .req-amount-words strong {
+      color: #1e3a8a;
+    }
+
     .req-grand-total-bar {
       background-color: #eff6ff;
       border-top: 1px solid #bfdbfe;
@@ -2956,6 +2970,9 @@
                 <span>Requisition Grand Total</span>
                 <span id="mob-req-grand-total">ZMW 0.00</span>
               </div>
+              <div class="req-amount-words" aria-live="polite">
+                <strong>Amount in Words:</strong> <span id="mob-req-grand-total-words">ZERO KWACHA ONLY</span>
+              </div>
             </div>
 
             <div class="form-group req-notes-box">
@@ -3542,6 +3559,9 @@
             <div class="req-grand-total-bar">
               <span>Requisition Grand Total</span>
               <span id="req-form-grand-total">ZMW 0.00</span>
+            </div>
+            <div class="req-amount-words" aria-live="polite">
+              <strong>Amount in Words:</strong> <span id="req-form-grand-total-words">ZERO KWACHA ONLY</span>
             </div>
           </div>
 
@@ -5456,6 +5476,56 @@
       }
     }
 
+    function requisitionNumberToWords(value) {
+      const ones = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'];
+      const teens = ['TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
+      const tens = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY', 'SIXTY', 'SEVENTY', 'EIGHTY', 'NINETY'];
+
+      function underThousand(number) {
+        let words = [];
+        if (number >= 100) {
+          words.push(ones[Math.floor(number / 100)], 'HUNDRED');
+          number %= 100;
+        }
+        if (number >= 10 && number < 20) {
+          words.push(teens[number - 10]);
+        } else {
+          if (number >= 20) words.push(tens[Math.floor(number / 10)]);
+          if (number % 10) words.push(ones[number % 10]);
+        }
+        return words.join(' ');
+      }
+
+      function wholeNumberWords(number) {
+        if (number === 0) return 'ZERO';
+        const scales = ['', 'THOUSAND', 'MILLION', 'BILLION', 'TRILLION'];
+        const parts = [];
+        let scaleIndex = 0;
+        while (number > 0) {
+          const chunk = number % 1000;
+          if (chunk) {
+            const chunkWords = underThousand(chunk);
+            parts.unshift(chunkWords + (scales[scaleIndex] ? ' ' + scales[scaleIndex] : ''));
+          }
+          number = Math.floor(number / 1000);
+          scaleIndex++;
+        }
+        return parts.join(' ');
+      }
+
+      const rounded = Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+      const fixed = rounded.toFixed(2);
+      const pieces = fixed.split('.');
+      const kwacha = Math.floor(rounded);
+      // Ngwee are read from the digits actually shown after the decimal point;
+      // trailing zeroes are omitted (e.g. 100.1 = ONE NGWEE).
+      const ngweeDigits = pieces[1].replace(/0+$/, '');
+      const ngwee = ngweeDigits ? parseInt(ngweeDigits, 10) : 0;
+      let result = wholeNumberWords(kwacha) + ' KWACHA';
+      if (ngwee > 0) result += ' ' + wholeNumberWords(ngwee) + ' NGWEE';
+      return result + ' ONLY';
+    }
+
     function updateRequisitionFormTotals(tbodyId, totalElId) {
       const rows = document.querySelectorAll(`#${tbodyId} tr`);
       let grandTotal = 0;
@@ -5480,6 +5550,10 @@
       const totalEl = document.getElementById(totalElId);
       if (totalEl) {
         totalEl.textContent = formatZMW(grandTotal);
+      }
+      const wordsEl = document.getElementById(totalElId + '-words');
+      if (wordsEl) {
+        wordsEl.textContent = requisitionNumberToWords(grandTotal);
       }
     }
 
