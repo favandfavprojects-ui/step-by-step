@@ -2542,6 +2542,11 @@
           <div class="toolbar-left">
             <span class="sheet-meta" id="admin-members-count-label">0 Registered Members</span>
             <span class="sheet-hint">(Double-click any row to view full membership registration details)</span>
+            <input id="admin-church-member-search" type="search" aria-label="Search church members by name"
+              placeholder="Quick search by member name..."
+              oninput="syncChurchMemberSearch(this)"
+              style="width:min(320px,90vw);min-height:38px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:7px;font:inherit;">
+            <button type="button" class="btn-cancel" onclick="clearChurchMemberSearch()" style="padding:8px 12px;">Clear</button>
           </div>
           <div class="toolbar-right">
             <button type="button" class="btn-export-excel" onclick="downloadChurchMembersExcel()">
@@ -2819,8 +2824,8 @@
             <span class="sheet-meta" id="tech-members-count-label">0 Registered Members</span>
             <span class="sheet-hint">(Double-click any row to view full membership registration details)</span>
             <input id="church-member-search" type="search" aria-label="Search church members"
-              placeholder="Search name, phone, zone, address or email..."
-              oninput="renderChurchMembersTables()"
+              placeholder="Quick search by member name..."
+              oninput="syncChurchMemberSearch(this)"
               style="width:min(360px,90vw);min-height:38px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:7px;font:inherit;">
             <button type="button" class="btn-cancel" onclick="clearChurchMemberSearch()" style="padding:8px 12px;">Clear</button>
           </div>
@@ -4764,7 +4769,8 @@
       const adminCount = document.getElementById('admin-members-count-label');
 
       const searchBox = document.getElementById('church-member-search');
-      const searchTerm = (searchBox?.value || '').trim().toLocaleLowerCase();
+      const adminSearchBox = document.getElementById('admin-church-member-search');
+      const searchTerm = (searchBox?.value || adminSearchBox?.value || '').trim().toLocaleLowerCase();
       const visibleMembers = churchMembers
         .map((member, index) => ({ member, index }))
         .filter(({member}) => !searchTerm || [member.fullName, member.phone, member.address,
@@ -4844,9 +4850,19 @@
       }
     }
 
+    function syncChurchMemberSearch(source) {
+      const techSearch = document.getElementById('church-member-search');
+      const adminSearch = document.getElementById('admin-church-member-search');
+      if (techSearch && techSearch !== source) techSearch.value = source.value;
+      if (adminSearch && adminSearch !== source) adminSearch.value = source.value;
+      renderChurchMembersTables();
+    }
+
     function clearChurchMemberSearch() {
-      const search = document.getElementById('church-member-search');
-      if (search) search.value = '';
+      const techSearch = document.getElementById('church-member-search');
+      const adminSearch = document.getElementById('admin-church-member-search');
+      if (techSearch) techSearch.value = '';
+      if (adminSearch) adminSearch.value = '';
       renderChurchMembersTables();
     }
 
