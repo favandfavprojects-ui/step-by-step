@@ -4622,6 +4622,34 @@
       localStorage.setItem('gec_church_members_v1', JSON.stringify(churchMembers));
     }
 
+    // Compare names consistently: ignore letter case, extra spaces and punctuation.
+    function normalizeMemberName(name) {
+      return String(name || '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    }
+
+    // Returns true when it is safe to continue. A duplicate requires explicit confirmation.
+    function confirmMemberNameSave(memberName, excludeIndex = -1) {
+      const nameKey = normalizeMemberName(memberName);
+      if (!nameKey) return true;
+
+      const duplicate = churchMembers.findIndex((member, index) =>
+        index !== excludeIndex && normalizeMemberName(member.fullName) === nameKey
+      );
+
+      if (duplicate === -1) return true;
+
+      const existingName = churchMembers[duplicate].fullName || memberName;
+      return window.confirm(
+        `A member named "${existingName}" is already in the Church Membership Register.\n\n` +
+        `Do you still want to save "${memberName}" as another registration?\n\n` +
+        `OK = Save anyway\nCancel = Go back without saving`
+      );
+    }
+
     function syncMemberZoneFields(prefix, source, value) {
       if (source === 'top') {
         const qInput = document.getElementById(`${prefix}-mem-zone-q`);
@@ -4852,11 +4880,11 @@
       const editIndexRaw = document.getElementById('edit-member-index').value;
       const memberData = collectMemberFormData('modal');
 
-      if (editIndexRaw !== '') {
-        const idx = parseInt(editIndexRaw, 10);
-        if (!Number.isNaN(idx) && churchMembers[idx]) {
-          churchMembers[idx] = memberData;
-        }
+      const editingIndex = editIndexRaw !== '' ? parseInt(editIndexRaw, 10) : -1;
+      if (!confirmMemberNameSave(memberData.fullName, editingIndex)) return;
+
+      if (editingIndex >= 0 && !Number.isNaN(editingIndex) && churchMembers[editingIndex]) {
+        churchMembers[editingIndex] = memberData;
       } else {
         churchMembers.push(memberData);
       }
@@ -5146,6 +5174,7 @@
         e.preventDefault();
 
         const memberData = collectMemberFormData('self');
+        if (!confirmMemberNameSave(memberData.fullName)) return;
         churchMembers.push(memberData);
         saveChurchMembers();
         renderChurchMembersTables();
