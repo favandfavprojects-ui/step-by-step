@@ -2956,7 +2956,29 @@
             <div class="form-grid">
               <div class="form-group">
                 <label for="mob-req-department">Department</label>
-                <input type="text" id="mob-req-department" placeholder="e.g. Tech / Media / Choir" required>
+                <select id="mob-req-department" required>
+                  <option value="">Select department</option>
+                  <option value="Praise Team">Praise Team</option>
+                  <option value="Ushering">Ushering</option>
+                  <option value="Pastoral">Pastoral</option>
+                  <option value="Protocol">Protocol</option>
+                  <option value="Media">Media</option>
+                  <option value="Women's">Women's</option>
+                  <option value="Men's">Men's</option>
+                  <option value="Children's">Children's</option>
+                  <option value="Youths">Youths</option>
+                  <option value="Ebenezer">Ebenezer</option>
+                  <option value="Compassionate / Prisons">Compassionate / Prisons</option>
+                  <option value="Medical">Medical</option>
+                  <option value="Security">Security</option>
+                  <option value="Workers">Workers</option>
+                  <option value="Hospitality">Hospitality</option>
+                  <option value="Others">Others</option>
+                </select>
+              </div>
+              <div class="form-group" id="mob-req-other-department-group" hidden>
+                <label for="mob-req-other-department">Specify Other Department</label>
+                <input type="text" id="mob-req-other-department" placeholder="Enter department name">
               </div>
               <div class="form-group">
                 <label for="mob-req-person-name">Name of Person Making Requisition</label>
@@ -5806,6 +5828,13 @@
       const form = document.getElementById('mobileRequisitionForm');
       if (!form) return;
       form.reset();
+      const otherDepartmentGroup = document.getElementById('mob-req-other-department-group');
+      const otherDepartmentInput = document.getElementById('mob-req-other-department');
+      if (otherDepartmentGroup) otherDepartmentGroup.hidden = true;
+      if (otherDepartmentInput) {
+        otherDepartmentInput.value = '';
+        otherDepartmentInput.required = false;
+      }
       clearDraftQuotations('mobile');
       const tbody = document.getElementById('mob-req-entry-items-body');
       if (tbody) {
@@ -5817,11 +5846,44 @@
 
     const mobileRequisitionFormEl = document.getElementById('mobileRequisitionForm');
     if (mobileRequisitionFormEl) {
+      const mobileReqDepartment = document.getElementById('mob-req-department');
+      const mobileReqOtherGroup = document.getElementById('mob-req-other-department-group');
+      const mobileReqOtherInput = document.getElementById('mob-req-other-department');
+
+      function updateMobileOtherDepartmentField() {
+        const isOther = mobileReqDepartment && mobileReqDepartment.value === 'Others';
+        if (mobileReqOtherGroup) mobileReqOtherGroup.hidden = !isOther;
+        if (mobileReqOtherInput) {
+          mobileReqOtherInput.required = !!isOther;
+          if (!isOther) mobileReqOtherInput.value = '';
+        }
+      }
+
+      if (mobileReqDepartment) {
+        mobileReqDepartment.addEventListener('change', updateMobileOtherDepartmentField);
+        updateMobileOtherDepartmentField();
+      }
+
       mobileRequisitionFormEl.addEventListener('submit', async function (e) {
         e.preventDefault();
 
+        const selectedDepartment = mobileReqDepartment ? mobileReqDepartment.value.trim() : '';
+        const specifiedDepartment = mobileReqOtherInput ? mobileReqOtherInput.value.trim() : '';
+        if (!selectedDepartment) {
+          await showAppMessage('Please select a department.', 'Department Required');
+          return;
+        }
+        if (selectedDepartment === 'Others' && !specifiedDepartment) {
+          await showAppMessage('Please specify the department under Others.', 'Specify Department');
+          if (mobileReqOtherInput) mobileReqOtherInput.focus();
+          return;
+        }
+        const finalDepartment = selectedDepartment === 'Others'
+          ? `Others - ${specifiedDepartment}`
+          : selectedDepartment;
+
         const saved = await collectRequisitionFromForm({
-          department: document.getElementById('mob-req-department').value.trim(),
+          department: finalDepartment,
           requestedBy: document.getElementById('mob-req-person-name').value.trim(),
           phone: document.getElementById('mob-req-phone').value.trim(),
           position: document.getElementById('mob-req-position').value.trim(),
