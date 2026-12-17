@@ -2955,29 +2955,13 @@
 
             <div class="form-grid">
               <div class="form-group">
-                <label for="mob-req-department">Department</label>
+                <label for="mob-req-department">Ministry</label>
                 <select id="mob-req-department" required>
-                  <option value="">Select department</option>
-                  <option value="Praise Team">Praise Team</option>
-                  <option value="Ushering">Ushering</option>
-                  <option value="Pastoral">Pastoral</option>
-                  <option value="Protocol">Protocol</option>
-                  <option value="Media">Media</option>
-                  <option value="Women's">Women's</option>
-                  <option value="Men's">Men's</option>
-                  <option value="Children's">Children's</option>
-                  <option value="Youths">Youths</option>
-                  <option value="Ebenezer">Ebenezer</option>
-                  <option value="Compassionate / Prisons">Compassionate / Prisons</option>
-                  <option value="Medical">Medical</option>
-                  <option value="Security">Security</option>
-                  <option value="Workers">Workers</option>
-                  <option value="Hospitality">Hospitality</option>
-                  <option value="Others">Others</option>
+                  <option value="">Select ministry</option>
                 </select>
               </div>
               <div class="form-group" id="mob-req-other-department-group" hidden>
-                <label for="mob-req-other-department">Specify Other Department</label>
+                <label for="mob-req-other-department">Specify Other Ministry</label>
                 <input type="text" id="mob-req-other-department" placeholder="Enter department name">
               </div>
               <div class="form-group">
@@ -5870,11 +5854,11 @@
         const selectedDepartment = mobileReqDepartment ? mobileReqDepartment.value.trim() : '';
         const specifiedDepartment = mobileReqOtherInput ? mobileReqOtherInput.value.trim() : '';
         if (!selectedDepartment) {
-          await showAppMessage('Please select a department.', 'Department Required');
+          await showAppMessage('Please select a ministry.', 'Department Required');
           return;
         }
         if (selectedDepartment === 'Others' && !specifiedDepartment) {
-          await showAppMessage('Please specify the department under Others.', 'Specify Department');
+          await showAppMessage('Please specify the ministry under Others.', 'Specify Department');
           if (mobileReqOtherInput) mobileReqOtherInput.focus();
           return;
         }
@@ -7043,22 +7027,38 @@
     // Single source of truth for ministry departments. Add new entries here and the
     // login dropdown, Department Passwords cards and Reports cards update automatically.
     const DEPARTMENT_MINISTRIES = [
-      { id: 'ushering', name: 'Ushering', portalTitle: 'Ushering Portal', enabled: true },
-      { id: 'worship_team', name: 'Worship Team', enabled: true },
-      { id: 'compassionate', name: 'Compassionate Department', enabled: true },
-      { id: 'protocol', name: 'Protocol Department', enabled: true },
-      { id: 'pastoral', name: 'Pastoral Department', enabled: true },
-      { id: 'media', name: 'Media Department', enabled: true },
-      { id: 'youth', name: 'Youth Department', enabled: true },
-      { id: 'men', name: 'Men Department', enabled: true },
-      { id: 'womens', name: "Woman's Department", enabled: true },
-      { id: 'ebenezer', name: 'Ebenezer Department', enabled: true },
-      { id: 'church_employees', name: 'Church Employees', enabled: true },
-      { id: 'maintenance', name: 'Maintenance Department', enabled: true },
-      { id: 'building_committee', name: 'Building Committee', enabled: true },
-      { id: 'sunday_school', name: 'Sunday School', enabled: true },
-      { id: 'events_centre', name: 'Events Centre', portalTitle: 'Events Centre', enabled: true }
+      { id: 'ushering', name: 'Ushering Ministry', portalTitle: 'Ushering Portal', enabled: true },
+      { id: 'worship_team', name: 'Praise Team Ministry', enabled: true },
+      { id: 'compassionate', name: 'Compassionate / Prisons Ministry', enabled: true },
+      { id: 'protocol', name: 'Protocol Ministry', enabled: true },
+      { id: 'pastoral', name: 'Pastoral Ministry', enabled: true },
+      { id: 'media', name: 'Media Ministry', enabled: true },
+      { id: 'youth', name: 'Youth Ministry', enabled: true },
+      { id: 'men', name: "Men's Ministry", enabled: true },
+      { id: 'womens', name: "Women's Ministry", enabled: true },
+      { id: 'ebenezer', name: 'Ebenezer Ministry', enabled: true },
+      { id: 'church_employees', name: 'Church Workers Ministry', enabled: true },
+      { id: 'maintenance', name: 'Maintenance Ministry', enabled: true },
+      { id: 'building_committee', name: 'Building Committee Ministry', enabled: true },
+      { id: 'sunday_school', name: "Children's Ministry", enabled: true },
+      { id: 'events_centre', name: 'Events Centre Ministry', portalTitle: 'Events Centre', enabled: true }
     ];
+
+    // Keep the Requisition Portal ministry dropdown identical to the enabled
+    // Department Ministries list. The existing Others workflow remains available.
+    (function syncRequisitionMinistryOptions() {
+      const select = document.getElementById('mob-req-department');
+      if (!select) return;
+      const previousValue = select.value;
+      const ministries = DEPARTMENT_MINISTRIES.filter(item => item.enabled);
+      select.innerHTML = '<option value="">Select ministry</option>' +
+        ministries.map(item => `<option value="${String(item.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}">${String(item.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</option>`).join('') +
+        '<option value="Others">Others</option>';
+      if ([...select.options].some(option => option.value === previousValue)) {
+        select.value = previousValue;
+      }
+    })();
+
     const DEPARTMENT_LABELS = {
       admin: 'Admin',
       tech: 'Tech',
