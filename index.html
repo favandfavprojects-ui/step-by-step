@@ -8016,7 +8016,23 @@
       let portalSyncSource = null;
       let applyingRemote = false;
       let syncStarted = false;
+      let streamConnected = false;
+      let fallbackSyncTimer = null;
+      let retryInitTimer = null;
+      let fallbackSyncBusy = false;
       const originalSetItem = Storage.prototype.setItem;
+
+      // Mobile browsers can leave a network request pending for a long time.
+      // Bound every REST request so the badge can report a real state and retry.
+      async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          return await fetch(url, { ...options, signal: controller.signal, cache: options.cache || 'no-store' });
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
       const lastCloudValues = Object.create(null);
       const lastLocalRecords = Object.create(null);
       const syncBadge = document.createElement('div');
@@ -8065,11 +8081,11 @@
         try {
           setSyncStatus('syncing');
           const value = JSON.parse(rawValue);
-          const response = await fetch(cloudUrl(key), {
+          const response = await fetchWithTimeout(cloudUrl(key), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(value)
-          });
+          }, 15000);
           if (!response.ok) throw new Error(`Firebase write failed (${response.status})`);
           lastCloudValues[key] = JSON.stringify(value);
           setSyncStatus('connected');
@@ -8260,51 +8276,72 @@
         }
       }
 
+      function startFallbackCloudSync() {
+        if (fallbackSyncTimer) return;
+        // Firebase REST reads are used as a compatibility fallback for mobile
+        // browsers/networks that block or repeatedly drop EventSource streams.
+        fallbackSyncTimer = setInterval(async () => {
+          if (fallbackSyncBusy || !navigator.onLine) return;
+          fallbackSyncBusy = true;
+          try {
+            const response = await fetchWithTimeout(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {}, 15000);
+            if (!response.ok) throw new Error(`Firebase refresh failed (${response.status})`);
+            const data = await response.json();
+            if (data && typeof data === 'object') applyRemoteData(data);
+            if (!streamConnected) setSyncStatus('connected', '● Cloud sync active (periodic)');
+          } catch (err) {
+            console.warn('Portal periodic cloud refresh failed:', err);
+            if (!navigator.onLine) setSyncStatus('offline');
+            else if (!streamConnected) setSyncStatus('reconnecting', '● Checking cloud connection…');
+          } finally {
+            fallbackSyncBusy = false;
+          }
+        }, 20000);
+      }
+
+      function scheduleInitializationRetry() {
+        if (retryInitTimer) clearTimeout(retryInitTimer);
+        retryInitTimer = setTimeout(() => {
+          retryInitTimer = null;
+          if (navigator.onLine && !syncStarted) initializeCloudData();
+        }, 12000);
+      }
+
+      function handleRealtimePayload(event) {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload && payload.path === '/') applyRemoteData(payload.data || {});
+          else if (payload && payload.path) {
+            const key = payload.path.split('/').filter(Boolean)[0];
+            if (key && SYNC_KEYS.includes(key)) {
+              const current = {};
+              current[key] = payload.data;
+              applyRemoteData(current);
+            }
+          }
+        } catch (err) {
+          console.error('Invalid Firebase sync event:', err);
+        }
+      }
+
       async function initializeCloudData() {
-        if (syncStarted) return;
-        syncStarted = true;
+        if (syncStarted || !navigator.onLine) {
+          if (!navigator.onLine) setSyncStatus('offline');
+          return;
+        }
         setSyncStatus('connecting');
         try {
-          const response = await fetch(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`);
+          const response = await fetchWithTimeout(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {}, 15000);
           if (!response.ok) throw new Error(`Firebase read failed (${response.status})`);
           const cloudData = await response.json();
 
-          // One-time reset of the Requisition Register and Office Cashbook registers.
-          // The marker prevents clearing any new entries on subsequent app launches.
-          const resetMarker = 'gec_requisition_cashbook_reset_20261211_v1';
-          if (localStorage.getItem(resetMarker) !== 'done') {
-            const emptyRegisters = {
-              gec_requisitions_v2: [],
-              gec_cash_transactions_v1: []
-            };
-            applyingRemote = true;
-            try {
-              Object.keys(emptyRegisters).forEach(key => {
-                originalSetItem.call(localStorage, key, '[]');
-                lastLocalRecords[key] = [];
-                lastCloudValues[key] = '[]';
-                if (key === 'gec_requisitions_v2') requisitions = [];
-                if (key === 'gec_cash_transactions_v1') cashTransactions = [];
-                if (cloudData && typeof cloudData === 'object') cloudData[key] = [];
-              });
-            } finally {
-              applyingRemote = false;
-            }
-            for (const key of Object.keys(emptyRegisters)) {
-              const resetResponse = await fetch(cloudUrl(key), {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: '[]'
-              });
-              if (!resetResponse.ok) throw new Error(`Firebase register reset failed (${resetResponse.status})`);
-            }
-            originalSetItem.call(localStorage, resetMarker, 'done');
-          }
-
+          // Never automatically clear the Requisition Register or Cashbook.
+          // Existing cloud and device records are retained and merged below.
           if (cloudData && typeof cloudData === 'object') {
             applyRemoteData(cloudData);
-            // If this browser has a legacy local register not yet present in Firebase,
-            // migrate only that missing key without overwriting data already in the cloud.
+
+            // Migrate only local keys absent from Firebase; never overwrite
+            // an existing cloud key with an empty or older device copy.
             const missing = {};
             SYNC_KEYS.forEach(key => {
               if (!Object.prototype.hasOwnProperty.call(cloudData, key)) {
@@ -8313,81 +8350,89 @@
               }
             });
             if (Object.keys(missing).length) {
-              const migrationResponse = await fetch(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {
+              const migrationResponse = await fetchWithTimeout(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(missing)
-              });
+              }, 15000);
               if (!migrationResponse.ok) throw new Error(`Firebase migration failed (${migrationResponse.status})`);
               Object.keys(missing).forEach(key => lastCloudValues[key] = JSON.stringify(missing[key]));
             }
           } else {
-            // First-time migration: seed Firebase with the existing browser's saved registers.
+            // Only seed an actually empty database, using records already on
+            // this device. No existing cloud data is replaced.
             const seed = {};
             SYNC_KEYS.forEach(key => {
               const value = parseStored(key);
               if (value !== null) seed[key] = value;
             });
             if (Object.keys(seed).length) {
-              const seedResponse = await fetch(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {
+              const seedResponse = await fetchWithTimeout(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(seed)
-              });
+              }, 15000);
               if (!seedResponse.ok) throw new Error(`Firebase initial sync failed (${seedResponse.status})`);
               Object.keys(seed).forEach(key => lastCloudValues[key] = JSON.stringify(seed[key]));
             }
           }
 
-          if (portalSyncSource) portalSyncSource.close();
-          portalSyncSource = new EventSource(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`);
-          portalSyncSource.addEventListener('put', event => {
-            try {
-              const payload = JSON.parse(event.data);
-              if (payload && payload.path === '/') applyRemoteData(payload.data || {});
-              else if (payload && payload.path) {
-                const key = payload.path.split('/').filter(Boolean)[0];
-                if (key && SYNC_KEYS.includes(key)) {
-                  const current = {};
-                  current[key] = payload.data;
-                  applyRemoteData(current);
-                }
-              }
+          syncStarted = true;
+          startFallbackCloudSync();
+
+          // EventSource provides immediate updates where supported. Periodic
+          // REST refresh remains active as a mobile-friendly fallback.
+          if (window.EventSource) {
+            if (portalSyncSource) portalSyncSource.close();
+            portalSyncSource = new EventSource(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`);
+            portalSyncSource.addEventListener('put', handleRealtimePayload);
+            portalSyncSource.addEventListener('patch', handleRealtimePayload);
+            portalSyncSource.onopen = () => {
+              streamConnected = true;
               setSyncStatus('connected');
-            } catch (err) { console.error('Invalid Firebase sync event:', err); }
-          });
-          portalSyncSource.addEventListener('patch', event => {
-            try {
-              const payload = JSON.parse(event.data);
-              if (payload && payload.path === '/') applyRemoteData(payload.data || {});
-              else if (payload && payload.path) {
-                const key = payload.path.split('/').filter(Boolean)[0];
-                if (key && SYNC_KEYS.includes(key)) {
-                  const current = {};
-                  current[key] = payload.data;
-                  applyRemoteData(current);
-                }
-              }
-              setSyncStatus('connected');
-            } catch (err) { console.error('Invalid Firebase patch event:', err); }
-          });
-          portalSyncSource.onopen = () => setSyncStatus('connected');
-          portalSyncSource.onerror = () => {
-            // EventSource can briefly disconnect and automatically retry while
-            // the device is still online. Do not label that as device-offline.
-            setSyncStatus(navigator.onLine ? 'reconnecting' : 'offline');
-          };
+            };
+            portalSyncSource.onerror = () => {
+              streamConnected = false;
+              setSyncStatus(navigator.onLine ? 'reconnecting' : 'offline');
+              // Do not close EventSource: browsers automatically retry it.
+            };
+          } else {
+            streamConnected = false;
+            setSyncStatus('connected', '● Cloud sync active (periodic)');
+          }
         } catch (err) {
           console.error('Portal cloud sync initialization failed:', err);
-          setSyncStatus(navigator.onLine ? 'error' : 'offline');
           syncStarted = false;
+          streamConnected = false;
+          setSyncStatus(navigator.onLine ? 'error' : 'offline');
+          scheduleInitializationRetry();
         }
       }
 
-      window.addEventListener('offline', () => setSyncStatus('offline'));
+      window.addEventListener('offline', () => {
+        streamConnected = false;
+        setSyncStatus('offline');
+      });
       window.addEventListener('online', () => {
         setSyncStatus('reconnecting', '● Internet connected — checking cloud sync…');
         if (!syncStarted) initializeCloudData();
+        else if (fallbackSyncTimer) {
+          // The next periodic read will refresh cloud data without replacing local records.
+          if (!fallbackSyncBusy) {
+            fallbackSyncBusy = true;
+            fetchWithTimeout(`${PORTAL_SYNC_DB}/${PORTAL_SYNC_PATH}.json`, {}, 15000)
+              .then(response => {
+                if (!response.ok) throw new Error(`Firebase refresh failed (${response.status})`);
+                return response.json();
+              })
+              .then(data => {
+                if (data && typeof data === 'object') applyRemoteData(data);
+                if (!streamConnected) setSyncStatus('connected', '● Cloud sync active (periodic)');
+              })
+              .catch(err => console.warn('Portal cloud reconnect check failed:', err))
+              .finally(() => { fallbackSyncBusy = false; });
+          }
+        }
       });
       initializeCloudData();
     })();
