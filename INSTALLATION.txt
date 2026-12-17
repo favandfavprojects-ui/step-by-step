@@ -1,0 +1,14 @@
+SELF SERVICE INSTALLATION PACKAGE
+
+1. Upload all files in this package into the SAME folder on your website.
+2. The main HTML file must be named index.html (it is already named that here).
+3. Open the website using its HTTPS address.
+4. Click "Install Self Service". On supported Android and desktop browsers, confirm the install prompt.
+5. On iPhone/iPad, open the website in Safari, tap Share, choose Add to Home Screen, then Add.
+6. Launch the installed Self Service icon. It opens directly to Requisitions, Self Registration and enabled Department Ministries, without showing the sign-in screen.
+
+IMPORTANT:
+- This is an installable Progressive Web App (PWA), not a native Android APK or a signed iPhone App Store application.
+- HTTPS hosting is required for browser installation and service workers (except localhost for testing).
+- Keep index.html, manifest.webmanifest, sw.js and all three icon files together in the same website folder.
+- The app's connected online services and external libraries still require internet access.
