@@ -4,16 +4,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Department Portal - Updated Church Membership Register</title>
+  <title>Self Service</title>
   <!-- Installable app (PWA) -->
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="theme-color" content="#1e4e79">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Department Portal">
-  <link rel="icon" type="image/png" href="https://i.imgur.com/iVLY2Gs.png">
-  <link rel="apple-touch-icon" href="https://i.imgur.com/iVLY2Gs.png">
+  <meta name="apple-mobile-web-app-title" content="Self Service">
+  <link rel="icon" type="image/png" sizes="192x192" href="./self-service-icon-192.png">
+  <link rel="apple-touch-icon" href="./self-service-icon-180.png">
 
   <!-- html2pdf.js for direct client-side PDF download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -2214,8 +2214,16 @@
   <!-- Login Page -->
   <div id="login-view">
     <div class="login-container">
-      <h2>Sign In</h2>
-      <button type="button" class="btn-primary" style="margin:0 0 1rem" onclick="openChurchCalendar()">Church Calendar</button>
+      <h2 id="sign-in-heading">Sign In</h2>
+      <button type="button" id="install-self-service-btn" class="btn-primary" style="margin:0 0 .65rem;background:#176b45" onclick="installSelfServiceApp()">Install Self Service</button>
+      <p id="install-self-service-note" style="display:none;margin:0 0 .65rem;color:#64748b;font-size:.82rem">Install Self Service on this device for quick access from its own icon.</p>
+      <button type="button" id="church-calendar-login-btn" class="btn-primary" style="margin:0 0 1rem" onclick="openChurchCalendar()">Church Calendar</button>
+      <div id="self-service-menu" style="display:none;text-align:left;margin:0 0 1rem">
+        <h3 style="margin:0 0 .35rem">Self Service</h3>
+        <p style="margin:0 0 .8rem;color:#64748b;font-size:.9rem">Choose the service you want to access.</p>
+        <div id="self-service-options" style="display:grid;gap:.55rem"></div>
+        <button type="button" class="btn-cancel" style="width:100%;margin-top:.8rem" onclick="closeSelfServiceMenu()">Back to Sign In</button>
+      </div>
       <form id="loginForm">
         <div class="form-group">
           <label for="department">Department</label>
@@ -2224,9 +2232,9 @@
             <option value="admin">Admin</option>
             <option value="tech">Tech</option>
             <option value="financial_report">Financial Report</option>
-            <option value="requisitions">Requisitions</option>
-            <option value="self_registration">Self Registration</option>
-            <optgroup label="Department Ministries" id="department-ministries-login-options"></optgroup>
+            <option value="requisitions" hidden data-self-service="true">Requisitions</option>
+            <option value="self_registration" hidden data-self-service="true">Self Registration</option>
+            <optgroup label="Department Ministries" id="department-ministries-login-options" hidden></optgroup>
           </select>
         </div>
         <div class="form-group login-password-group" id="login-password-group">
@@ -7456,6 +7464,7 @@
       if (ministryView) ministryView.style.display = 'none';
       if (loginView) loginView.style.display = 'flex';
       document.getElementById('loginForm').reset();
+      closeSelfServiceMenu();
       document.getElementById('login-password-group').style.display = 'none';
       closeTechSettings();
     }
@@ -8026,15 +8035,20 @@
           connected: ['#15803d', '● Live cloud sync'],
           connecting: ['#64748b', '● Connecting to cloud…'],
           offline: ['#b91c1c', '● Offline — changes saved locally'],
+          reconnecting: ['#64748b', '● Reconnecting to cloud…'],
           syncing: ['#1d4ed8', '● Saving to cloud…'],
-          error: ['#b45309', '● Sync needs attention']
+          error: ['#b45309', '● Cloud sync unavailable — saved on this device']
         };
         const item = styles[state] || styles.error;
         syncBadge.style.background = item[0];
         syncBadge.textContent = message || item[1];
         syncBadge.title = state === 'connected'
           ? 'Changes are synchronized with Firebase Realtime Database.'
-          : 'Check your internet connection and Firebase Realtime Database rules.';
+          : state === 'offline'
+            ? 'Your device reports that it has no internet connection. Changes remain saved on this device.'
+            : state === 'reconnecting'
+              ? 'Internet is available. The live Firebase connection is reconnecting.'
+              : 'Your device may be online, but Firebase cloud synchronization is not currently confirmed. Changes remain saved on this device.';
       }
 
       function cloudUrl(key) {
@@ -8061,7 +8075,7 @@
           setSyncStatus('connected');
         } catch (err) {
           console.error('Portal cloud sync write failed:', key, err);
-          setSyncStatus('offline');
+          setSyncStatus(navigator.onLine ? 'error' : 'offline');
         }
       }
 
@@ -8358,15 +8372,23 @@
             } catch (err) { console.error('Invalid Firebase patch event:', err); }
           });
           portalSyncSource.onopen = () => setSyncStatus('connected');
-          portalSyncSource.onerror = () => setSyncStatus('offline');
+          portalSyncSource.onerror = () => {
+            // EventSource can briefly disconnect and automatically retry while
+            // the device is still online. Do not label that as device-offline.
+            setSyncStatus(navigator.onLine ? 'reconnecting' : 'offline');
+          };
         } catch (err) {
           console.error('Portal cloud sync initialization failed:', err);
-          setSyncStatus('offline');
+          setSyncStatus(navigator.onLine ? 'error' : 'offline');
           syncStarted = false;
         }
       }
 
-      window.addEventListener('online', initializeCloudData);
+      window.addEventListener('offline', () => setSyncStatus('offline'));
+      window.addEventListener('online', () => {
+        setSyncStatus('reconnecting', '● Internet connected — checking cloud sync…');
+        if (!syncStarted) initializeCloudData();
+      });
       initializeCloudData();
     })();
 
@@ -8509,14 +8531,75 @@
 
   function renderMinistryLoginOptions() {
     const group = document.getElementById('department-ministries-login-options');
-    if (!group) return;
-    group.innerHTML = '';
-    ministryConfig().forEach(dept => {
-      const option = document.createElement('option');
-      option.value = dept.id;
-      option.textContent = dept.name;
-      group.appendChild(option);
+    const menu = document.getElementById('self-service-options');
+    if (group) group.innerHTML = '';
+    if (menu) {
+      menu.innerHTML = '';
+      [
+        { id: 'requisitions', name: 'Requisitions' },
+        { id: 'self_registration', name: 'Self Registration' }
+      ].forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-primary';
+        button.textContent = item.name;
+        button.style.width = '100%';
+        button.onclick = () => launchSelfService(item.id);
+        menu.appendChild(button);
+      });
+      const heading = document.createElement('div');
+      heading.textContent = 'Department Ministries';
+      heading.style.cssText = 'font-weight:700;color:#334155;margin:.35rem 0 .1rem';
+      menu.appendChild(heading);
+    }
+    ministryConfig().filter(dept => dept.enabled).forEach(dept => {
+      if (group) {
+        const option = document.createElement('option');
+        option.value = dept.id;
+        option.textContent = dept.name;
+        option.hidden = true;
+        option.dataset.selfService = 'true';
+        group.appendChild(option);
+      }
+      if (menu) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-primary';
+        button.textContent = dept.name;
+        button.style.cssText = 'width:100%;background:#334155';
+        button.onclick = () => launchSelfService(dept.id);
+        menu.appendChild(button);
+      }
     });
+  }
+
+  function openSelfServiceMenu() {
+    const menu = document.getElementById('self-service-menu');
+    const form = document.getElementById('loginForm');
+    if (menu) menu.style.display = 'block';
+    if (form) form.style.display = 'none';
+    renderMinistryLoginOptions();
+  }
+
+  function closeSelfServiceMenu() {
+    const menu = document.getElementById('self-service-menu');
+    const form = document.getElementById('loginForm');
+    if (menu) menu.style.display = 'none';
+    if (form) form.style.display = '';
+  }
+
+  // The login page uses inline onclick handlers, so expose these two
+  // functions on window even though this module runs inside an IIFE.
+  window.openSelfServiceMenu = openSelfServiceMenu;
+  window.closeSelfServiceMenu = closeSelfServiceMenu;
+
+  function launchSelfService(departmentId) {
+    const department = document.getElementById('department');
+    if (!department) return;
+    department.value = departmentId;
+    updateLoginPasswordVisibility();
+    closeSelfServiceMenu();
+    document.getElementById('loginForm').requestSubmit();
   }
 
   function renderMinistryPortal(departmentId) {
@@ -8982,49 +9065,6 @@
   window.setInterval(runDueDepartmentRollups, 60 * 60 * 1000);
 })();
 </script>
-
-    <div id="pwa-install-overlay" role="dialog" aria-modal="true" aria-labelledby="pwa-install-title">
-    <div id="pwa-install-card">
-      <img src="https://i.imgur.com/iVLY2Gs.png" alt="App icon" onerror="this.style.display='none'">
-      <h2 id="pwa-install-title">Install Department Portal?</h2>
-      <p>Install this app on your device for quick access. Once installed, open it directly from its icon without going through the browser.</p>
-      <div id="pwa-install-actions"><button id="pwa-install-later" type="button">Not now</button><button id="pwa-install-yes" type="button">Install</button></div>
-      <div id="pwa-install-help"></div>
-    </div>
-  </div>
-  <script id="pwa-install-script">
-    (() => {
-      const overlay = document.getElementById('pwa-install-overlay');
-      const yes = document.getElementById('pwa-install-yes');
-      const later = document.getElementById('pwa-install-later');
-      const help = document.getElementById('pwa-install-help');
-      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('App offline support could not be enabled:', err)));
-      }
-      if (isStandalone || localStorage.getItem('gec_pwa_installed') === 'yes' || localStorage.getItem('gec_pwa_prompt_dismissed') === 'yes') return;
-      let installPrompt = null;
-      window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; });
-      window.addEventListener('appinstalled', () => { localStorage.setItem('gec_pwa_installed', 'yes'); overlay.classList.remove('show'); });
-      setTimeout(() => { if (!localStorage.getItem('gec_pwa_prompt_dismissed')) overlay.classList.add('show'); }, 1200);
-      later.addEventListener('click', () => { localStorage.setItem('gec_pwa_prompt_dismissed', 'yes'); overlay.classList.remove('show'); });
-      yes.addEventListener('click', async () => {
-        if (installPrompt) {
-          installPrompt.prompt();
-          const choice = await installPrompt.userChoice;
-          if (choice && choice.outcome === 'accepted') localStorage.setItem('gec_pwa_installed', 'yes');
-          installPrompt = null; overlay.classList.remove('show'); return;
-        }
-        const ua = navigator.userAgent || '';
-        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        help.innerHTML = isIOS
-          ? '<strong>To install on iPhone or iPad:</strong><ol><li>Tap the Share button in Safari.</li><li>Choose “Add to Home Screen”.</li><li>Tap “Add”.</li></ol>'
-          : '<strong>To install on this device:</strong><ol><li>Open the browser menu (⋮ or ⋯).</li><li>Choose “Install app” or “Add to Home Screen”.</li><li>Confirm Install/Add.</li></ol>';
-        help.classList.add('show'); yes.textContent = 'Got it';
-        yes.onclick = () => overlay.classList.remove('show');
-      });
-    })();
-  </script>
 
   <section id="church-calendar-view" aria-label="Church calendar" style="display:none;position:fixed;inset:0;z-index:200000;background:#f8fafc;overflow:auto">
     <header style="position:sticky;top:0;z-index:2;background:#1e4e79;color:#fff">
@@ -9807,6 +9847,111 @@ syncLoggedInOffice();startRealtimeStreams();loadMessages();setInterval(()=>{sync
 })();
 </script>
 
+
+<script id="self-service-pwa-controller">
+(() => {
+  'use strict';
+  let installPromptEvent = null;
+  const installButton = document.getElementById('install-self-service-btn');
+  const help = (message) => {
+    let panel = document.getElementById('self-service-install-help');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'self-service-install-help';
+      panel.style.cssText = 'margin:.7rem 0 1rem;padding:12px;border-radius:9px;background:#f1f5f9;color:#334155;font-size:.86rem;line-height:1.5;text-align:left';
+      installButton.insertAdjacentElement('afterend', panel);
+    }
+    panel.innerHTML = message;
+  };
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPromptEvent = event;
+    if (installButton) installButton.textContent = 'Install Self Service';
+  });
+  window.addEventListener('appinstalled', () => {
+    installPromptEvent = null;
+    if (installButton) installButton.textContent = 'Self Service Installed';
+    const panel = document.getElementById('self-service-install-help');
+    if (panel) panel.remove();
+  });
+
+  window.installSelfServiceApp = async function () {
+    if (installPromptEvent) {
+      installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice;
+      if (choice && choice.outcome === 'accepted' && installButton) installButton.textContent = 'Self Service Installed';
+      installPromptEvent = null;
+      return;
+    }
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!isSecure) {
+      help('<strong>Installation needs a secure website.</strong><br>Open this portal using its HTTPS web address, then tap Install Self Service again.');
+    } else if (isIOS) {
+      help('<strong>Install on iPhone or iPad:</strong><ol style="padding-left:20px;margin:.4rem 0 0"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Choose “Add to Home Screen”.</li><li>Tap “Add”. The Self Service icon will appear on your Home Screen.</li></ol>');
+    } else {
+      help('<strong>Install on this device:</strong><ol style="padding-left:20px;margin:.4rem 0 0"><li>Open the browser menu (⋮ or ⋯).</li><li>Choose “Install Self Service”, “Install app” or “Add to Home Screen”.</li><li>Confirm the installation. The Self Service icon will appear in your apps or on your screen.</li></ol>');
+    }
+  };
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Self Service offline support could not be enabled:', err)));
+  }
+
+  // Installed Self Service opens directly to its service choices, not the sign-in form.
+  function openInstalledSelfService() {
+    const params = new URLSearchParams(location.search);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (!params.has('selfservice') && !standalone) return;
+    const signInHeading = document.getElementById('sign-in-heading');
+    const calendarButton = document.getElementById('church-calendar-login-btn');
+    const loginForm = document.getElementById('loginForm');
+    const installNote = document.getElementById('install-self-service-note');
+    if (signInHeading) signInHeading.style.display = 'none';
+    if (calendarButton) calendarButton.style.display = 'none';
+    if (loginForm) loginForm.style.display = 'none';
+    if (installButton) installButton.style.display = 'none';
+    if (installNote) installNote.style.display = 'none';
+    const container = document.querySelector('#login-view .login-container');
+    if (container) {
+      container.style.width = 'min(100%, 560px)';
+      container.style.maxWidth = '560px';
+      container.style.padding = '1.4rem';
+    }
+    if (typeof window.openSelfServiceMenu === 'function') window.openSelfServiceMenu();
+    const menu = document.getElementById('self-service-menu');
+    window.__selfServiceStandaloneMode = true;
+    if (menu) {
+      menu.style.display = 'block';
+      menu.style.margin = '0';
+      const backToSignIn = menu.querySelector('.btn-cancel');
+      if (backToSignIn) backToSignIn.style.display = 'none';
+    }
+    document.querySelectorAll('.portal-view .logout-btn').forEach(button => { button.textContent = 'Back to Self Service'; });
+    if (window.logout && !window.__selfServiceLogoutWrapped) {
+      const originalLogout = window.logout;
+      window.logout = function () {
+        originalLogout.apply(this, arguments);
+        if (window.__selfServiceStandaloneMode) {
+          if (loginView) loginView.style.display = 'flex';
+          if (signInHeading) signInHeading.style.display = 'none';
+          if (calendarButton) calendarButton.style.display = 'none';
+          if (loginForm) loginForm.style.display = 'none';
+          if (installButton) installButton.style.display = 'none';
+          if (typeof window.openSelfServiceMenu === 'function') window.openSelfServiceMenu();
+          const back = document.querySelector('#self-service-menu .btn-cancel');
+          if (back) back.style.display = 'none';
+        }
+      };
+      window.__selfServiceLogoutWrapped = true;
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(openInstalledSelfService, 80));
+  else setTimeout(openInstalledSelfService, 80);
+})();
+</script>
 </body>
 
 </html>
