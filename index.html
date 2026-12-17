@@ -9877,23 +9877,44 @@ syncLoggedInOffice();startRealtimeStreams();loadMessages();setInterval(()=>{sync
   });
 
   window.installSelfServiceApp = async function () {
-    if (installPromptEvent) {
-      installPromptEvent.prompt();
-      const choice = await installPromptEvent.userChoice;
-      if (choice && choice.outcome === 'accepted' && installButton) installButton.textContent = 'Self Service Installed';
-      installPromptEvent = null;
-      return;
-    }
     const ua = navigator.userAgent || '';
     const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (!isSecure) {
-      help('<strong>Installation needs a secure website.</strong><br>Open this portal using its HTTPS web address, then tap Install Self Service again.');
-    } else if (isIOS) {
-      help('<strong>Install on iPhone or iPad:</strong><ol style="padding-left:20px;margin:.4rem 0 0"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Choose “Add to Home Screen”.</li><li>Tap “Add”. The Self Service icon will appear on your Home Screen.</li></ol>');
-    } else {
-      help('<strong>Install on this device:</strong><ol style="padding-left:20px;margin:.4rem 0 0"><li>Open the browser menu (⋮ or ⋯).</li><li>Choose “Install Self Service”, “Install app” or “Add to Home Screen”.</li><li>Confirm the installation. The Self Service icon will appear in your apps or on your screen.</li></ol>');
+
+    if (isStandalone) {
+      if (installButton) installButton.textContent = 'Self Service Installed';
+      help('<strong>Self Service is already installed on this device.</strong> Open it from your home screen or apps list.');
+      return;
     }
+    if (!isSecure) {
+      help('<strong>Installation requires a secure website (HTTPS).</strong> Open this portal using its HTTPS web address, then tap Install Self Service again.');
+      return;
+    }
+    if (installPromptEvent) {
+      const promptEvent = installPromptEvent;
+      installPromptEvent = null;
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          if (installButton) installButton.textContent = 'Self Service Installed';
+          const panel = document.getElementById('self-service-install-help');
+          if (panel) panel.remove();
+        } else {
+          help('Installation was cancelled. You can tap <strong>Install Self Service</strong> to try again.');
+        }
+      } catch (error) {
+        console.warn('The browser could not open the installation prompt:', error);
+        help('Your browser could not open the installation prompt. Please try again using a supported browser.');
+      }
+      return;
+    }
+    if (isIOS) {
+      help('<strong>Install on iPhone or iPad:</strong> Apple requires one manual confirmation. Open this page in Safari, tap <strong>Share</strong>, choose <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.');
+      return;
+    }
+    help('<strong>Installation prompt is not available yet.</strong> Make sure this site is hosted over HTTPS and open it in a supported browser such as Chrome or Edge. Once the browser confirms the app is installable, this button will open the installation prompt directly.');
   };
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
