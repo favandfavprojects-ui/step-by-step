@@ -747,6 +747,16 @@
       background-color: #15803d;
     }
 
+    .btn-print-document {
+      background-color: #e8eef5;
+      color: #1f2937;
+      border: 1px solid #cbd5e1;
+    }
+
+    .btn-print-document:hover {
+      background-color: #dbe4ee;
+    }
+
     .btn-download-pdf:disabled {
       opacity: 0.7;
       cursor: wait;
@@ -3407,6 +3417,7 @@
         <h4>Secretariat Submission</h4>
         <div class="modal-header-actions">
           <button type="button" class="btn-download-pdf" id="btn-download-secretariat" onclick="downloadSecretariatPDF()">Download PDF</button>
+          <button type="button" class="btn-download-pdf btn-print-document" onclick="printDocumentById('secretariat-print-area', 'Secretariat Submission')">Print</button>
           <button type="button" class="modal-close" onclick="closeViewSecretariatModal()">&times;</button>
         </div>
       </div>
@@ -3533,6 +3544,7 @@
       <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:10px">
         <button type="button" class="btn-cancel" onclick="closeCashTransactionReceipt()">Close</button>
         <button type="button" class="btn-save" id="cash-download-receipt-btn" onclick="downloadSelectedCashReceipt()">Download Receipt</button>
+        <button type="button" class="btn-cancel" id="cash-print-receipt-btn" onclick="printSelectedCashReceiptDirect()">Print</button>
       </div>
     </div>
   </div>
@@ -3636,6 +3648,8 @@
             onclick="downloadRequisitionPDF()">
             Download PDF
           </button>
+          <button type="button" class="btn-download-pdf btn-print-document"
+            onclick="printDocumentById('requisition-print-area', 'Requisition Details')">Print</button>
           <button type="button" class="modal-close" onclick="closeViewRequisitionModal()">&times;</button>
         </div>
       </div>
@@ -3874,6 +3888,8 @@
           <button type="button" class="btn-download-pdf" id="btn-download-payslip" onclick="downloadPaySlipPDF()">
             Download Pay Slip
           </button>
+          <button type="button" class="btn-download-pdf btn-print-document"
+            onclick="printDocumentById('payslip-print-area', 'Employee Pay Slip')">Print</button>
           <button type="button" class="modal-close" onclick="closePaySlipModal()">&times;</button>
         </div>
       </div>
@@ -4322,6 +4338,8 @@
           <button type="button" class="btn-download-pdf" id="btn-download-member-pdf" onclick="downloadMemberPDF()">
             Download PDF
           </button>
+          <button type="button" class="btn-download-pdf btn-print-document"
+            onclick="printDocumentById('member-print-area', 'Church Membership Register')">Print</button>
           <button type="button" class="modal-close" onclick="closeViewMemberModal()">&times;</button>
         </div>
       </div>
@@ -7881,10 +7899,13 @@
       selectedCashReceiptId = null;
     }
     function downloadSelectedCashReceipt() {
-      if (selectedCashReceiptId) printCashTransactionReceipt(selectedCashReceiptId);
+      if (selectedCashReceiptId) printCashTransactionReceipt(selectedCashReceiptId, false);
+    }
+    function printSelectedCashReceiptDirect() {
+      if (selectedCashReceiptId) printCashTransactionReceipt(selectedCashReceiptId, true);
     }
     function printCashPayoutReceipt(id) { openCashTransactionReceipt(id); }
-    function printCashTransactionReceipt(id) {
+    function printCashTransactionReceipt(id, printImmediately = false) {
       const tx = cashTransactions.find(x => x.id === id); if (!tx) return;
       const d = getCashTransactionDetails(tx);
       const stampDate = getCashStampDate();
@@ -7898,9 +7919,15 @@
         <div class="box"><div class="line"><b>Receipt / Voucher No.</b><span>${escapeHtml(d.number)}</span></div><div class="line"><b>Transaction Date</b><span>${escapeHtml(d.date)}</span></div><div class="line"><b>${escapeHtml(d.partyLabel)}</b><span>${escapeHtml(d.party)}</span></div><div class="line"><b>Purpose / Description</b><span>${escapeHtml(d.purpose)}</span></div><div class="line"><b>${d.amountLabel}</b><span class="amount">${cashMoney(tx.amount)}</span></div></div>
         <div class="stamp"><img src="${CASH_OFFICE_STAMP_DATA}" alt="Official Grace Ministries Mission date stamp"><span class="stamp-date">${escapeHtml(stampDate)}</span></div>
         <p style="text-align:center;color:#64748b;font-size:12px;margin-top:8px">Official office date stamp</p>
-        <div class="actions"><button onclick="window.print()">Download / Save as PDF</button></div>
+        <div class="actions"><button onclick="window.print()">Print / Save as PDF</button></div>
         </body></html>`);
       win.document.close();
+      if (printImmediately) {
+        win.onload = function () {
+          win.focus();
+          win.print();
+        };
+      }
     }
     /* Export the complete Office Cashbook & Requisition Cash Control as a
        professionally formatted Excel workbook (summary + both registers). */
@@ -9935,6 +9962,12 @@ syncLoggedInOffice();startRealtimeStreams();loadMessages();setInterval(()=>{sync
     win.document.open();win.document.write(buildDocument(node,title));win.document.close();
     win.onload=function(){win.focus();win.print();};
   }
+  // Reuse the universal print layout for standalone document viewers.
+  window.printDocumentById = function(id,title){
+    const node=document.getElementById(id);
+    if(node) printDocument(node,title||id);
+  };
+
   function attach(form){
     if(!form||form.dataset.documentActionsAttached==='yes')return;
     if(form.id==='loginForm'||form.id==='department-chat-form')return;
