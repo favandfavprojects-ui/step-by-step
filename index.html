@@ -2895,11 +2895,18 @@
       <nav><button class="logout-btn" onclick="logout()">Logout</button></nav>
     </header>
     <main>
+      <section id="church-workers-weekly-section" class="ministry-form-card" style="display:none;margin-top:18px">
+        <div class="ministry-form-heading">
+          <div><h2>Weekly Tasks and Programs</h2><p>Record the weekly tasks and programs for each church worker.</p></div>
+        </div>
+        <div id="church-workers-weekly-list" style="display:grid;gap:12px"></div>
+        <div class="ministry-submit-row"><span id="church-workers-weekly-status" aria-live="polite" style="color:#166534"></span><button type="button" class="btn-save" onclick="saveChurchWorkersWeeklyTasks()">Save Weekly Tasks</button></div>
+      </section>
       <section class="ministry-form-card">
         <div class="ministry-form-heading">
           <div><h2 id="ministry-form-title">Ushering Service Report</h2>
           <p>Record attendance, visitors and service observations.</p></div>
-          <span class="ministry-live-tag">Department Ministries</span>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="ministry-live-tag">Department Ministries</span><button id="church-workers-weekly-btn" type="button" class="btn-save" style="display:none" onclick="toggleChurchWorkersWeeklyTasks()">Weekly Tasks and Programs</button></div>
         </div>
         <form id="ministry-service-form">
           <div class="ministry-form-grid">
@@ -8724,6 +8731,8 @@
 
   // The login page uses inline onclick handlers, so expose these two
   // functions on window even though this module runs inside an IIFE.
+  window.toggleChurchWorkersWeeklyTasks = toggleChurchWorkersWeeklyTasks;
+  window.saveChurchWorkersWeeklyTasks = saveChurchWorkersWeeklyTasks;
   window.openSelfServiceMenu = openSelfServiceMenu;
   window.closeSelfServiceMenu = closeSelfServiceMenu;
 
@@ -8736,10 +8745,50 @@
     document.getElementById('loginForm').requestSubmit();
   }
 
+  const CHURCH_WORKERS_WEEKLY_KEY = 'gec_church_workers_weekly_tasks_v1';
+  const CHURCH_WORKER_NAMES = ['Chileshe Kashiya Chanda','Phillip Zulu','Richard Lusanso','Jephtah Phiri','Mofat Chisungo','Beenwell Mbale'];
+
+  function toggleChurchWorkersWeeklyTasks() {
+    const panel = document.getElementById('church-workers-weekly-section');
+    if (!panel) return;
+    const opening = panel.style.display === 'none' || !panel.style.display;
+    panel.style.display = opening ? 'block' : 'none';
+    if (opening) renderChurchWorkersWeeklyTasks();
+  }
+
+  function renderChurchWorkersWeeklyTasks() {
+    const host = document.getElementById('church-workers-weekly-list');
+    if (!host) return;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(CHURCH_WORKERS_WEEKLY_KEY) || '{}') || {}; } catch (_) {}
+    host.innerHTML = CHURCH_WORKER_NAMES.map((name, i) => `
+      <article style="border:1px solid #dbe3ec;border-radius:9px;padding:14px;background:#f8fafc">
+        <h3 style="font-size:1rem;margin:0 0 8px;color:#1e293b">${name}</h3>
+        <label for="cw-weekly-task-${i}">Weekly tasks and programs</label>
+        <textarea id="cw-weekly-task-${i}" rows="3" data-worker-index="${i}" placeholder="Enter weekly tasks and programs..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:6px">${String(saved[name] || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</textarea>
+      </article>`).join('');
+  }
+
+  function saveChurchWorkersWeeklyTasks() {
+    const data = {};
+    CHURCH_WORKER_NAMES.forEach((name, i) => { data[name] = document.getElementById(`cw-weekly-task-${i}`)?.value || ''; });
+    try {
+      localStorage.setItem(CHURCH_WORKERS_WEEKLY_KEY, JSON.stringify(data));
+      document.getElementById('church-workers-weekly-status').textContent = 'Weekly tasks and programs saved on this device.';
+    } catch (_) {
+      document.getElementById('church-workers-weekly-status').textContent = 'Unable to save. Check browser storage.';
+    }
+  }
+
   function renderMinistryPortal(departmentId) {
     const dept = ministryById(departmentId);
     if (!dept) return;
     activeMinistryId = departmentId;
+    const isChurchWorkers = departmentId === 'church_employees';
+    const weeklyButton = document.getElementById('church-workers-weekly-btn');
+    const weeklyPanel = document.getElementById('church-workers-weekly-section');
+    if (weeklyButton) weeklyButton.style.display = isChurchWorkers ? 'inline-flex' : 'none';
+    if (weeklyPanel) weeklyPanel.style.display = 'none';
     document.getElementById('ministry-portal-brand').textContent = dept.portalTitle || `${dept.name} Portal`;
     document.getElementById('ministry-form-title').textContent = `${dept.name} Service Report`;
     const date = document.getElementById('usher-service-date');
