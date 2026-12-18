@@ -8136,7 +8136,9 @@
         'gec_admin_tech_todos_v1',
         'gec_admin_tech_appointments_v1',
         'gec_admin_tech_must_do_v1',
-        'gec_store_room_inventory_v1'
+        'gec_store_room_inventory_v1',
+        'gec_church_workers_weekly_tasks_v1',
+        'gec_church_workers_security_log_v1'
       ];
 
       let portalSyncSource = null;
@@ -8296,6 +8298,12 @@
             if (typeof renderAdminRegisterTable === 'function') renderAdminRegisterTable();
           } else if (key === 'gec_store_room_inventory_v1' && typeof atRenderInventory === 'function') {
             atRenderInventory();
+          } else if (key === 'gec_church_workers_weekly_tasks_v1') {
+            if (typeof window.renderChurchWorkersWeeklyTasks === 'function') window.renderChurchWorkersWeeklyTasks();
+            if (typeof window.atCwRenderAdmin === 'function') window.atCwRenderAdmin();
+          } else if (key === 'gec_church_workers_security_log_v1') {
+            if (typeof window.cwSecurityRender === 'function') window.cwSecurityRender();
+            if (typeof window.atCwRenderSecurityReports === 'function') window.atCwRenderSecurityReports();
           }
         } catch (err) {
           console.error('Could not refresh synchronized section:', key, err);
@@ -8310,8 +8318,8 @@
           SYNC_KEYS.forEach(key => {
             if (!Object.prototype.hasOwnProperty.call(data, key)) return;
             let incomingRecords;
-            if (key === 'gec_department_ministry_reports_v1') {
-              incomingRecords = data[key] && typeof data[key] === 'object' && !Array.isArray(data[key]) ? data[key] : {};
+            if (key === 'gec_department_ministry_reports_v1' || key === 'gec_church_workers_weekly_tasks_v1' || key === 'gec_church_workers_security_log_v1') {
+              incomingRecords = data[key] && typeof data[key] === 'object' && !Array.isArray(data[key]) ? data[key] : (key === 'gec_church_workers_weekly_tasks_v1' ? { plans: [] } : { shifts: [] });
             } else {
               incomingRecords = Array.isArray(data[key]) ? data[key].map((record, index) => {
                 if (!record || typeof record !== 'object') return record;
@@ -8763,6 +8771,8 @@
   // functions on window even though this module runs inside an IIFE.
   window.toggleChurchWorkersWeeklyTasks = toggleChurchWorkersWeeklyTasks;
   window.renderChurchWorkersWeeklyTasks = renderChurchWorkersWeeklyTasks;
+  window.addEventListener('pageshow', () => { if (activeMinistryId === 'church_employees') renderChurchWorkersWeeklyTasks(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && activeMinistryId === 'church_employees') renderChurchWorkersWeeklyTasks(); });
   window.openSelfServiceMenu = openSelfServiceMenu;
   window.closeSelfServiceMenu = closeSelfServiceMenu;
 
