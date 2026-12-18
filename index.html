@@ -2897,10 +2897,14 @@
     <main>
       <section id="church-workers-weekly-section" class="ministry-form-card" style="display:none;margin-top:18px">
         <div class="ministry-form-heading">
-          <div><h2>Weekly Tasks and Programs</h2><p>Record the weekly tasks and programs for each church worker.</p></div>
+          <div><h2>My Weekly Tasks and Programs</h2><p>View the tasks assigned to you by your supervisor for the selected week. The current ministry portal uses a shared department login, so select your own name below.</p></div>
+        </div>
+        <div class="ministry-form-grid" style="align-items:end">
+          <div class="form-group"><label for="cw-worker-view-name">Select your name</label><select id="cw-worker-view-name" onchange="renderChurchWorkersWeeklyTasks()" style="width:100%"><option value="">Choose your name</option></select></div>
+          <div class="form-group"><label for="cw-worker-view-week">Assigned week</label><select id="cw-worker-view-week" onchange="renderChurchWorkersWeeklyTasks()" style="width:100%"><option value="">No weeks published</option></select></div>
         </div>
         <div id="church-workers-weekly-list" style="display:grid;gap:12px"></div>
-        <div class="ministry-submit-row"><span id="church-workers-weekly-status" aria-live="polite" style="color:#166534"></span><button type="button" class="btn-save" onclick="saveChurchWorkersWeeklyTasks()">Save Weekly Tasks</button></div>
+        <p id="church-workers-weekly-status" aria-live="polite" style="color:#64748b;margin:12px 0 0">Your supervisor's published tasks will appear here.</p>
       </section>
       <section class="ministry-form-card">
         <div class="ministry-form-heading">
@@ -8732,7 +8736,7 @@
   // The login page uses inline onclick handlers, so expose these two
   // functions on window even though this module runs inside an IIFE.
   window.toggleChurchWorkersWeeklyTasks = toggleChurchWorkersWeeklyTasks;
-  window.saveChurchWorkersWeeklyTasks = saveChurchWorkersWeeklyTasks;
+  window.renderChurchWorkersWeeklyTasks = renderChurchWorkersWeeklyTasks;
   window.openSelfServiceMenu = openSelfServiceMenu;
   window.closeSelfServiceMenu = closeSelfServiceMenu;
 
@@ -8748,6 +8752,14 @@
   const CHURCH_WORKERS_WEEKLY_KEY = 'gec_church_workers_weekly_tasks_v1';
   const CHURCH_WORKER_NAMES = ['Chileshe Kashiya Chanda','Phillip Zulu','Richard Lusanso','Jephtah Phiri','Mofat Chisungo','Beenwell Mbale'];
 
+  function readChurchWorkersWeeklyPlans() {
+    try {
+      const value = JSON.parse(localStorage.getItem(CHURCH_WORKERS_WEEKLY_KEY) || '{}');
+      if (Array.isArray(value)) return { plans: [] };
+      return value && Array.isArray(value.plans) ? value : { plans: [] };
+    } catch (_) { return { plans: [] }; }
+  }
+
   function toggleChurchWorkersWeeklyTasks() {
     const panel = document.getElementById('church-workers-weekly-section');
     if (!panel) return;
@@ -8758,26 +8770,24 @@
 
   function renderChurchWorkersWeeklyTasks() {
     const host = document.getElementById('church-workers-weekly-list');
-    if (!host) return;
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem(CHURCH_WORKERS_WEEKLY_KEY) || '{}') || {}; } catch (_) {}
-    host.innerHTML = CHURCH_WORKER_NAMES.map((name, i) => `
-      <article style="border:1px solid #dbe3ec;border-radius:9px;padding:14px;background:#f8fafc">
-        <h3 style="font-size:1rem;margin:0 0 8px;color:#1e293b">${name}</h3>
-        <label for="cw-weekly-task-${i}">Weekly tasks and programs</label>
-        <textarea id="cw-weekly-task-${i}" rows="3" data-worker-index="${i}" placeholder="Enter weekly tasks and programs..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:6px">${String(saved[name] || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</textarea>
-      </article>`).join('');
-  }
-
-  function saveChurchWorkersWeeklyTasks() {
-    const data = {};
-    CHURCH_WORKER_NAMES.forEach((name, i) => { data[name] = document.getElementById(`cw-weekly-task-${i}`)?.value || ''; });
-    try {
-      localStorage.setItem(CHURCH_WORKERS_WEEKLY_KEY, JSON.stringify(data));
-      document.getElementById('church-workers-weekly-status').textContent = 'Weekly tasks and programs saved on this device.';
-    } catch (_) {
-      document.getElementById('church-workers-weekly-status').textContent = 'Unable to save. Check browser storage.';
+    const workerSelect = document.getElementById('cw-worker-view-name');
+    const weekSelect = document.getElementById('cw-worker-view-week');
+    const status = document.getElementById('church-workers-weekly-status');
+    if (!host || !workerSelect || !weekSelect) return;
+    if (!workerSelect.options.length || workerSelect.options.length === 1) {
+      workerSelect.innerHTML = '<option value="">Choose your name</option>' + CHURCH_WORKER_NAMES.map(n => `<option value="${n}">${n}</option>`).join('');
     }
+    const plans = readChurchWorkersWeeklyPlans().plans.slice().sort((a,b) => String(b.weekStart).localeCompare(String(a.weekStart)));
+    const previousWeek = weekSelect.value;
+    weekSelect.innerHTML = plans.length ? plans.map(p => `<option value="${p.id}">${p.weekStart} to ${p.weekEnd}</option>`).join('') : '<option value="">No weeks published</option>';
+    if (plans.some(p => p.id === previousWeek)) weekSelect.value = previousWeek;
+    const worker = workerSelect.value;
+    const plan = plans.find(p => p.id === weekSelect.value) || plans[0];
+    if (!plan) { host.innerHTML = '<div style="padding:18px;border:1px dashed #cbd5e1;border-radius:10px;color:#64748b;background:#f8fafc">No weekly tasks have been published yet. Please check again after your supervisor publishes the work plan.</div>'; if(status)status.textContent='No published weekly plan is available.'; return; }
+    if (!worker) { host.innerHTML = '<div style="padding:18px;border:1px dashed #cbd5e1;border-radius:10px;color:#64748b;background:#f8fafc">Choose your name above to view your individual assignment.</div>'; if(status)status.textContent=`Published for ${plan.weekStart} to ${plan.weekEnd}.`; return; }
+    const task = String((plan.tasks || {})[worker] || '').trim();
+    host.innerHTML = `<article style="border:1px solid #dbe3ec;border-left:4px solid #1e4e79;border-radius:10px;padding:18px;background:#f8fafc"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;color:#1e293b">${worker.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</h3><span style="font-size:.8rem;font-weight:750;color:#166534;background:#dcfce7;padding:5px 9px;border-radius:20px">PUBLISHED</span></div><p style="color:#64748b;font-size:.86rem;margin:6px 0 12px">Week: ${plan.weekStart} to ${plan.weekEnd}</p><div style="white-space:pre-wrap;line-height:1.65;color:#334155">${task ? task.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) : 'No specific tasks were entered for you for this week. Please contact your supervisor.'}</div></article>`;
+    if(status)status.textContent='These are the tasks published for your selected name and week.';
   }
 
   function renderMinistryPortal(departmentId) {
@@ -9768,6 +9778,19 @@ ecRender();
   <button class="at-card" onclick="atOpen('membership')"><span class="at-icon">📈</span><h3>Membership & Attendance</h3><p>Live church membership and attendance overview</p><strong id="at-membership-summary"></strong></button>
   <button class="at-card" onclick="atOpen('mustdo')"><span class="at-icon">📌</span><h3>Monthly Must-Do <span id="at-mustdo-count" class="at-count"></span></h3><p id="at-mustdo-reminder">Monthly bills and obligations</p></button>
   <button class="at-card at-inventory-card" onclick="atOpen('inventory')"><span class="at-icon">📦</span><h3>Store Room Inventory <span id="at-inventory-count" class="at-count"></span></h3><p id="at-inventory-summary">View available stock</p><p id="at-inventory-ticker" class="at-message-ticker" style="margin-top:8px">All stock levels will appear here.</p></button>
+  <button id="at-church-workers-weekly-card" class="at-card" onclick="atOpen('church-workers-weekly')"><span class="at-icon">📋</span><h3>Church Workers Weekly Tasks and Programs</h3><p>Assign, review and publish individual weekly tasks for each church worker.</p><strong id="at-cw-weekly-summary" style="display:block;margin-top:8px;color:#1e4e79"></strong></button>
+ </div>
+ <div id="at-church-workers-weekly" class="at-panel">
+  <h2 style="margin-top:0">Church Workers Weekly Tasks and Programs</h2>
+  <p style="color:#64748b">Prepare a weekly work plan. Enter separate instructions for each worker, then publish the plan so workers can view their own assignments in the Church Workers Ministry portal.</p>
+  <div class="at-form" style="align-items:end">
+   <label style="display:grid;gap:5px;font-weight:700;color:#475569">Week starting<input id="at-cw-week-start" type="date" required></label>
+   <label style="display:grid;gap:5px;font-weight:700;color:#475569">Week ending<input id="at-cw-week-end" type="date" required></label>
+   <button type="button" class="at-action at-muted" onclick="atCwLoadWeek()">Load Week</button>
+  </div>
+  <div id="at-cw-worker-forms" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:16px 0"></div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button type="button" class="at-action" onclick="atCwPublishWeek()">Publish Weekly Tasks</button><span id="at-cw-weekly-status" role="status" style="color:#166534;font-weight:650"></span></div>
+  <div style="margin-top:24px;border-top:1px solid #e2e8f0;padding-top:16px"><h3>Previously Published Weeks</h3><div id="at-cw-published-list"></div></div>
  </div>
  <div id="at-todos" class="at-panel"><h2>To-do List</h2><p>Tick a task when it is done. Outstanding tasks are shown on the Dashboard card.</p><form class="at-form" id="at-todo-form"><input id="at-todo-text" required placeholder="Add a task or reminder"><input id="at-todo-due" type="date" aria-label="Due date"><button class="at-action">Add Task</button></form><div id="at-todo-list"></div></div>
  <div id="at-appointments" class="at-panel"><h2>Appointments</h2><p>Add appointments, cancel them, and after the scheduled time mark each as Successful or Not Successful.</p><form class="at-form" id="at-appt-form"><input id="at-appt-title" required placeholder="Appointment / person"><input id="at-appt-date" type="date" required><input id="at-appt-time" type="time" required><input id="at-appt-notes" placeholder="Notes / location"><button class="at-action">Add Appointment</button></form><div id="at-appt-list"></div></div>
@@ -9839,10 +9862,31 @@ ecRender();
 
 .at-stock-modal-form{display:grid;gap:7px}.at-stock-modal-form label{font-size:.84rem;font-weight:750;color:#475569;margin-top:5px}.at-stock-modal-form input,.at-stock-modal-form textarea{width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}.at-stock-modal-form button{margin-top:10px}.at-stock-date{margin:8px 0;color:#64748b;font-size:.9rem}.at-inventory-toolbar-spacer{flex:1}
 </style>
+<script id="church-workers-weekly-admin-module">
+(()=>{'use strict';
+const KEY='gec_church_workers_weekly_tasks_v1';
+const NAMES=['Chileshe Kashiya Chanda','Phillip Zulu','Richard Lusanso','Jephtah Phiri','Mofat Chisungo','Beenwell Mbale'];
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const read=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'{}');return v&&Array.isArray(v.plans)?v:{plans:[]}}catch(e){return{plans:[]}}};
+const write=v=>localStorage.setItem(KEY,JSON.stringify(v));
+const iso=d=>{const x=new Date(d);return new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+function monday(d){const x=new Date(d+'T12:00:00');const day=(x.getDay()+6)%7;x.setDate(x.getDate()-day);return iso(x)}
+function plusDays(d,n){const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return iso(x)}
+function planId(a,b){return a+'_'+b}
+function ensureDates(){const a=$('at-cw-week-start'),b=$('at-cw-week-end');if(!a||!b)return;if(!a.value){a.value=monday(iso(new Date()));b.value=plusDays(a.value,6)}}
+function renderForms(tasks={}){const host=$('at-cw-worker-forms');if(!host)return;host.innerHTML=NAMES.map((name,i)=>`<article style="background:#f8fafc;border:1px solid #dce4ef;border-radius:12px;padding:15px"><div style="display:flex;align-items:center;gap:9px;margin-bottom:10px"><span style="display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#e5edf7;color:#1e4e79;font-weight:800">${i+1}</span><h3 style="font-size:1rem;margin:0">${name}</h3></div><label for="at-cw-task-${i}" style="display:block;font-size:.83rem;font-weight:750;color:#475569;margin-bottom:6px">Individual weekly tasks / programs</label><textarea id="at-cw-task-${i}" rows="5" placeholder="Enter this worker's tasks, responsibilities, dates or instructions..." style="width:100%;resize:vertical;font:inherit;line-height:1.5"></textarea></article>`).join('');NAMES.forEach((n,i)=>{$('at-cw-task-'+i).value=String(tasks[n]||'')})}
+window.atCwLoadWeek=function(){ensureDates();const a=$('at-cw-week-start').value,b=$('at-cw-week-end').value;if(!a||!b||b<a){$('at-cw-weekly-status').textContent='Please enter a valid week range.';return}const p=read().plans.find(x=>x.id===planId(a,b));renderForms(p?.tasks||{});$('at-cw-weekly-status').textContent=p?'Loaded the saved plan for this week.':'New weekly plan — enter each worker’s tasks.'};
+window.atCwPublishWeek=function(){ensureDates();const a=$('at-cw-week-start').value,b=$('at-cw-week-end').value,status=$('at-cw-weekly-status');if(!a||!b||b<a){status.textContent='Please enter a valid week range before publishing.';return}const tasks={};NAMES.forEach((n,i)=>tasks[n]=$('at-cw-task-'+i)?.value.trim()||'');if(!NAMES.some(n=>tasks[n])){status.textContent='Enter at least one task before publishing.';return}const data=read(),id=planId(a,b),plan={id,weekStart:a,weekEnd:b,tasks,submittedAt:new Date().toISOString()};const idx=data.plans.findIndex(x=>x.id===id);if(idx>=0)data.plans[idx]=plan;else data.plans.push(plan);data.plans.sort((x,y)=>String(y.weekStart).localeCompare(String(x.weekStart)));try{write(data);status.textContent='Weekly tasks successfully published. Workers can now view their individual assignments.';renderPublished();renderCardSummary()}catch(e){status.textContent='Unable to publish. Please check available browser storage.'}};
+function renderPublished(){const host=$('at-cw-published-list');if(!host)return;const plans=read().plans.slice().sort((a,b)=>String(b.weekStart).localeCompare(String(a.weekStart)));host.innerHTML=plans.length?plans.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid #e2e8f0"><div><strong>${esc(p.weekStart)} to ${esc(p.weekEnd)}</strong><small style="display:block;color:#64748b">${NAMES.filter(n=>String(p.tasks?.[n]||'').trim()).length} worker(s) with assigned tasks · Published ${esc(new Date(p.submittedAt).toLocaleString())}</small></div><button class="at-action at-muted" type="button" data-week-id="${esc(p.id)}">Edit this week</button></div>`).join(''):'<p style="color:#64748b">No weekly plans have been published yet.</p>';host.querySelectorAll('[data-week-id]').forEach(btn=>btn.addEventListener('click',()=>{const p=read().plans.find(x=>x.id===btn.dataset.weekId);if(!p)return;$('at-cw-week-start').value=p.weekStart;$('at-cw-week-end').value=p.weekEnd;renderForms(p.tasks||{});$('at-cw-weekly-status').textContent='Loaded published plan. Changes will replace this week’s current assignments when published.';window.scrollTo({top:0,behavior:'smooth'})}))}
+function renderCardSummary(){const el=$('at-cw-weekly-summary');if(!el)return;const p=read().plans[0];el.textContent=p?`Latest plan: ${p.weekStart} – ${p.weekEnd}`:'No weekly plan published yet'}
+window.atCwRenderAdmin=function(){ensureDates();window.atCwLoadWeek();renderPublished();renderCardSummary()};
+})();
+</script>
 <script id="admin-tech-dashboard-module">
 (()=>{'use strict';
 const TK='gec_admin_tech_todos_v1',AK='gec_admin_tech_appointments_v1',MK='gec_admin_tech_must_do_v1';const $=id=>document.getElementById(id),read=k=>{try{let x=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(x)?x:[]}catch(e){return[]}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let portal='admin';
-let idleTimer=null;const IDLE_MS=5*60*1000;function resetIdleTimer(){if(idleTimer)clearTimeout(idleTimer);if(!$('at-dashboard')||$('at-dashboard').style.display==='block')return;idleTimer=setTimeout(()=>{if($('admin-view')?.style.display==='block')window.openDashboard('admin');else if($('tech-view')?.style.display==='block')window.openDashboard('tech')},IDLE_MS)}window.openDashboard=who=>{portal=who||portal||'admin';$('at-dashboard').dataset.role=portal==='tech'?'tech':'admin';$('at-dashboard').style.display='block';$('at-welcome').textContent=(portal==='tech'?'Tech':'Admin')+' Dashboard';if(idleTimer)clearTimeout(idleTimer);atRender();atClock()};window.closeDashboard=()=>{$('at-dashboard').style.display='none';resetIdleTimer()};window.atClosePanel=()=>{['todos','appointments','calculator','watch','mustdo','membership','inventory'].forEach(x=>{const panel=$('at-'+x);if(panel)panel.style.display='none'})};window.atOpen=tab=>{['todos','appointments','calculator','watch','mustdo','membership','inventory'].forEach(x=>$( 'at-'+x).style.display=x===tab?'block':'none');const active=$('at-'+tab);if(active&&!active.querySelector('.at-panel-close')){const close=document.createElement('button');close.type='button';close.className='at-panel-close';close.textContent='✕ Close';close.setAttribute('aria-label','Close this dashboard window');close.addEventListener('click',window.atClosePanel);active.insertBefore(close,active.firstChild)}if(tab==='todos')atRenderTodos();if(tab==='appointments')atRenderAppointments();if(tab==='calculator')atCalcInit();if(tab==='mustdo')atRenderMustDo();if(tab==='membership')atRenderMembership();if(tab==='inventory')atRenderInventory()};
+let idleTimer=null;const IDLE_MS=5*60*1000;function resetIdleTimer(){if(idleTimer)clearTimeout(idleTimer);if(!$('at-dashboard')||$('at-dashboard').style.display==='block')return;idleTimer=setTimeout(()=>{if($('admin-view')?.style.display==='block')window.openDashboard('admin');else if($('tech-view')?.style.display==='block')window.openDashboard('tech')},IDLE_MS)}window.openDashboard=who=>{portal=who||portal||'admin';$('at-dashboard').dataset.role=portal==='tech'?'tech':'admin';const cwCard=$('at-church-workers-weekly-card');if(cwCard)cwCard.style.display=portal==='tech'?'none':'';$('at-dashboard').style.display='block';$('at-welcome').textContent=(portal==='tech'?'Tech':'Admin')+' Dashboard';if(idleTimer)clearTimeout(idleTimer);atRender();atClock()};window.closeDashboard=()=>{$('at-dashboard').style.display='none';resetIdleTimer()};window.atClosePanel=()=>{['todos','appointments','calculator','watch','mustdo','membership','inventory','church-workers-weekly'].forEach(x=>{const panel=$('at-'+x);if(panel)panel.style.display='none'})};window.atOpen=tab=>{['todos','appointments','calculator','watch','mustdo','membership','inventory','church-workers-weekly'].forEach(x=>$( 'at-'+x).style.display=x===tab?'block':'none');const active=$('at-'+tab);if(active&&!active.querySelector('.at-panel-close')){const close=document.createElement('button');close.type='button';close.className='at-panel-close';close.textContent='✕ Close';close.setAttribute('aria-label','Close this dashboard window');close.addEventListener('click',window.atClosePanel);active.insertBefore(close,active.firstChild)}if(tab==='todos')atRenderTodos();if(tab==='appointments')atRenderAppointments();if(tab==='calculator')atCalcInit();if(tab==='mustdo')atRenderMustDo();if(tab==='membership')atRenderMembership();if(tab==='inventory')atRenderInventory();if(tab==='church-workers-weekly')atCwRenderAdmin()};
 function atRender(){if(typeof updateUnread==='function')updateUnread();atRenderTodos();atRenderAppointments();atRenderMustDo();atRenderMembership();atRenderInventory();atClock()}
 const IK='gec_store_room_inventory_v1';
 function inventoryRead(){return read(IK)}
